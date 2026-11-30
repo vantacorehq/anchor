@@ -229,7 +229,7 @@ pub fn scan<P: AsRef<Path>>(root: P, ignores: &IgnoreList) -> io::Result<Baselin
         .min(paths.len().max(1))
         .max(1);
     let results: Arc<Mutex<BTreeMap<String, Entry>>> = Arc::new(Mutex::new(BTreeMap::new()));
-    let chunk = (paths.len() + n_threads - 1) / n_threads;
+    let chunk = paths.len().div_ceil(n_threads);
     thread::scope(|scope| {
         for piece in paths.chunks(chunk.max(1)) {
             let results = Arc::clone(&results);
@@ -641,10 +641,10 @@ fn parse_hex32(s: &str) -> io::Result<[u8; 32]> {
         ));
     }
     let mut out = [0u8; 32];
-    for i in 0..32 {
+    for (i, byte) in out.iter_mut().enumerate() {
         let hi = hex_val(s.as_bytes()[i * 2])?;
         let lo = hex_val(s.as_bytes()[i * 2 + 1])?;
-        out[i] = (hi << 4) | lo;
+        *byte = (hi << 4) | lo;
     }
     Ok(out)
 }
