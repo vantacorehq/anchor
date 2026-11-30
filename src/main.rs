@@ -400,7 +400,7 @@ fn usage() {
            --ignore <pat>      extra ignore (also reads .anchorignore)\n\
            --webhook <url>     POST JSON alert on drift\n\
            --interval <ms>     watch poll interval (default 1000)\n\n\
-         Exit: 0 clean \u00b7 1 drift \u00b7 2 error\n\
+         Exit: 0 clean · 1 drift · 2 error\n\
          Zero dependencies. Pure Rust."
     );
 }
