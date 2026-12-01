@@ -244,8 +244,8 @@ fn cmd_watch(args: &[String]) {
             if !f.quiet {
                 eprintln!("no baseline — creating {}", f.baseline.display());
             }
-            let b = scan(&f.root, &ignores).unwrap_or_else(|e| {
-                eprintln!("scan failed: {}", e);
+            let b = scan(&f.root, &ignores).unwrap_or_else(|error| {
+                eprintln!("scan failed: {error}");
                 process::exit(2);
             });
             if let Some(parent) = f.baseline.parent() {
@@ -265,20 +265,7 @@ fn cmd_watch(args: &[String]) {
             process::exit(2);
         }
     };
-    if !f.quiet {
-                eprintln!("no baseline — creating {}", f.baseline.display());
-            }
-            let b = scan(&f.root, &ignores).unwrap_or_else(|e| {
-                eprintln!("scan failed: {}", e);
-                process::exit(2);
-            });
-            if let Some(parent) = f.baseline.parent() {
-                let _ = std::fs::create_dir_all(parent);
-            }
-            let _ = save_baseline(&b, &f.baseline);
-            b
-        }
-    };
+
     if !f.quiet {
         eprintln!(
             "watching {} every {}ms ({} files)",
@@ -291,12 +278,13 @@ fn cmd_watch(args: &[String]) {
         }
         eprintln!("press Ctrl+C to stop\n");
     }
+
     loop {
         thread::sleep(Duration::from_millis(f.interval_ms));
         let live = match scan(&f.root, &ignores) {
             Ok(b) => b,
-            Err(e) => {
-                eprintln!("scan error: {}", e);
+            Err(error) => {
+                eprintln!("scan error: {error}");
                 continue;
             }
         };
@@ -307,27 +295,23 @@ fn cmd_watch(args: &[String]) {
         if f.json {
             print!("{}", report.to_json(&f.root.display().to_string()));
         } else {
-            for c in &report.changes {
-                print!("[{}] {} {}", stamp(), c.kind.marker(), c.path);
+            for change in &report.changes {
+                print!("[{}] {} {}", stamp(), change.kind.marker(), change.path);
                 if f.show_diff {
-                    if let (Some(o), Some(n)) = (&c.old_hash, &c.new_hash) {
-                        print!(
-                            "  {}→{}",
-                            &o[..12.min(o.len())],
-                            &n[..12.min(n.len())]
-                        );
+                    if let (Some(old), Some(new)) = (&change.old_hash, &change.new_hash) {
+                        print!("  {}→{}", &old[..12.min(old.len())], &new[..12.min(new.len())]);
                     }
-                    if let (Some(om), Some(nm)) = (c.old_mode, c.new_mode) {
-                        if om != nm {
-                            print!("  mode {:o}→{:o}", om, nm);
+                    if let (Some(old_mode), Some(new_mode)) = (change.old_mode, change.new_mode) {
+                        if old_mode != new_mode {
+                            print!("  mode {:o}→{:o}", old_mode, new_mode);
                         }
                     }
                 }
                 println!();
             }
         }
-        // Keep the trusted baseline immutable: watch mode reports drift but
-        // must never silently bless modified files as the new baseline.
+        // The baseline is a trust anchor. Watch mode reports drift but never
+        // silently blesses modified files by replacing the baseline.
         maybe_webhook(&report, &f);
     }
 }
