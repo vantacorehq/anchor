@@ -736,11 +736,15 @@ fn parse_hex32(s: &str) -> io::Result<[u8; 32]> {
 }
 
 fn parse_hex_bytes(input: &str) -> io::Result<Vec<u8>> {
-    if input.len() % 2 != 0 || !input.is_ascii() {
+    if !input.len().is_multiple_of(2) || !input.is_ascii() {
         return Err(io::Error::new(io::ErrorKind::InvalidData, "invalid path hex"));
     }
     let mut output = Vec::with_capacity(input.len() / 2);
-    for pair in input.as_bytes().chunks_exact(2) {
+    let (pairs, remainder) = input.as_bytes().as_chunks::<2>();
+    if !remainder.is_empty() {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "invalid path hex"));
+    }
+    for pair in pairs {
         let high = hex_val(pair[0])?;
         let low = hex_val(pair[1])?;
         output.push((high << 4) | low);
