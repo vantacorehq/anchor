@@ -844,6 +844,41 @@ impl Sha256 {
 mod tests {
     use super::*;
 
+
+    #[test]
+    fn baseline_v3_roundtrips_paths_with_spaces_and_newlines() {
+        let dir = std::env::temp_dir().join(format!("anchor-path-test-{}", now_secs()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let unusual = dir.join("line\nbreak file.txt");
+        fs::write(&unusual, b"content").unwrap();
+        let baseline = scan(&dir, &IgnoreList::new()).unwrap();
+        let path = dir.join("baseline.anchor");
+        save_baseline(&baseline, &path).unwrap();
+        let loaded = load_baseline(&path).unwrap();
+        assert_eq!(loaded.entries, baseline.entries);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn baseline_rejects_unsafe_paths_and_count_mismatches() {
+        let baseline = Baseline {
+            entries: [("../outside".to_string(), Entry {
+                path: "../outside".into(),
+                size: 0,
+                mtime_secs: 0,
+                mode: 0,
+                sha256: [0; 32],
+            })].into_iter().collect(),
+            created_at: 1,
+        };
+        let path = std::env::temp_dir().join(format!("anchor-invalid-{}.baseline", std::process::id()));
+        assert_eq!(save_baseline(&baseline, &path).unwrap_err().kind(), io::ErrorKind::InvalidInput);
+        fs::write(&path, "ANCHOR3\n1\n2\n").unwrap();
+        assert_eq!(load_baseline(&path).unwrap_err().kind(), io::ErrorKind::InvalidData);
+        let _ = fs::remove_file(path);
+    }
+
     #[test]
     fn sha256_empty() {
         let mut h = Sha256::new();
