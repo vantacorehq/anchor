@@ -130,7 +130,10 @@ fn cmd_init(args: &[String]) {
     match scan(&f.root, &ignores) {
         Ok(base) => {
             if let Some(parent) = f.baseline.parent() {
-                let _ = std::fs::create_dir_all(parent);
+                if let Err(error) = std::fs::create_dir_all(parent) {
+                    eprintln!("create baseline directory failed: {error}");
+                    process::exit(2);
+                }
             }
             if let Err(e) = save_baseline(&base, &f.baseline) {
                 eprintln!("write failed: {}", e);
