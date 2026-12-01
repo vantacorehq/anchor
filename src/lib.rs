@@ -523,50 +523,29 @@ pub fn load_baseline<P: AsRef<Path>>(path: P) -> io::Result<Baseline> {
         if line.is_empty() {
             continue;
         }
-        if version == 1 {
-            let mut parts = line.splitn(4, ' ');
-            let hash_hex = parts.next().ok_or_invalid("hash")?;
-            let size: u64 = parts.next().and_then(|s| s.parse().ok()).ok_or_invalid("size")?;
-            let mtime_secs: u64 = parts.next().and_then(|s| s.parse().ok()).ok_or_invalid("mtime")?;
-            let encoded_path = parts.next().ok_or_invalid("path")?;
-            let path = if version == 3 {
-                String::from_utf8(parse_hex_bytes(encoded_path)?)
-                    .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "baseline path is not UTF-8"))?
-            } else {
-                encoded_path.to_string()
-            };
-            if !safe_relative_path(Path::new(&path)) {
-                return Err(io::Error::new(io::ErrorKind::InvalidData, "unsafe path in baseline"));
-            }
-            let sha256 = parse_hex32(hash_hex)?;
-            entries.insert(
-                path.clone(),
-                Entry {
-                    path,
-                    size,
-                    mtime_secs,
-                    mode: 0,
-                    sha256,
-                },
-            );
+        let mut parts = line.splitn(if version == 1 { 4 } else { 5 }, ' ');
+        let hash_hex = parts.next().ok_or_invalid("hash")?;
+        let size: u64 = parts.next().and_then(|value| value.parse().ok()).ok_or_invalid("size")?;
+        let mtime_secs: u64 = parts.next().and_then(|value| value.parse().ok()).ok_or_invalid("mtime")?;
+        let mode = if version == 1 {
+            0
         } else {
-            let mut parts = line.splitn(5, ' ');
-            let hash_hex = parts.next().ok_or_invalid("hash")?;
-            let size: u64 = parts.next().and_then(|s| s.parse().ok()).ok_or_invalid("size")?;
-            let mtime_secs: u64 = parts.next().and_then(|s| s.parse().ok()).ok_or_invalid("mtime")?;
-            let mode: u32 = parts.next().and_then(|s| s.parse().ok()).ok_or_invalid("mode")?;
-            let path = parts.next().ok_or_invalid("path")?.to_string();
-            let sha256 = parse_hex32(hash_hex)?;
-            entries.insert(
-                path.clone(),
-                Entry {
-                    path,
-                    size,
-                    mtime_secs,
-                    mode,
-                    sha256,
-                },
-            );
+            parts.next().and_then(|value| value.parse().ok()).ok_or_invalid("mode")?
+        };
+        let encoded_path = parts.next().ok_or_invalid("path")?;
+        let path = if version == 3 {
+            String::from_utf8(parse_hex_bytes(encoded_path)?)
+                .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "baseline path is not UTF-8"))?
+        } else {
+            encoded_path.to_string()
+        };
+        if !safe_relative_path(Path::new(&path)) {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "unsafe path in baseline"));
+        }
+        let sha256 = parse_hex32(hash_hex)?;
+        let entry = Entry { path: path.clone(), size, mtime_secs, mode, sha256 };
+        if entries.insert(path, entry).is_some() {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "duplicate path in baseline"));
         }
     }
     if entries.len() != expected_count {
