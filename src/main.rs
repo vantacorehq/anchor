@@ -451,3 +451,37 @@ fn usage() {
          Zero dependencies. Pure Rust."
     );
 }
+
+#[cfg(test)]
+mod cli_tests {
+    use super::*;
+
+    fn args(values: &[&str]) -> Vec<String> {
+        values.iter().map(|value| (*value).to_string()).collect()
+    }
+
+    #[test]
+    fn parser_rejects_missing_option_values() {
+        assert!(parse_flags(&args(&["--webhook"]), ".", "base").is_err());
+        assert!(parse_flags(&args(&["--ignore"]), ".", "base").is_err());
+        assert!(parse_flags(&args(&["--interval"]), ".", "base").is_err());
+    }
+
+    #[test]
+    fn parser_rejects_invalid_or_zero_intervals() {
+        assert!(parse_flags(&args(&["--interval", "abc"]), ".", "base").is_err());
+        assert!(parse_flags(&args(&["--interval", "0"]), ".", "base").is_err());
+        assert_eq!(
+            parse_flags(&args(&["--interval", "25"]), ".", "base")
+                .unwrap()
+                .interval_ms,
+            25
+        );
+    }
+
+    #[test]
+    fn parser_rejects_extra_positional_arguments() {
+        assert!(parse_flags(&args(&["one", "two", "three"]), ".", "base").is_err());
+    }
+}
+
