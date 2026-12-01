@@ -458,6 +458,31 @@ fn content_diff_for(root: &Path, rel: &str) -> Option<String> {
     ))
 }
 
+#[cfg(unix)]
+fn sync_parent_directory(target: &Path) -> io::Result<()> {
+    let parent = target.parent().filter(|directory| !directory.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    File::open(parent)?.sync_all()
+}
+
+#[cfg(not(unix))]
+fn sync_parent_directory(_target: &Path) -> io::Result<()> {
+    Ok(())
+}
+
+#[cfg(windows)]
+fn replace_file(temporary: &Path, target: &Path) -> io::Result<()> {
+    if target.exists() {
+        fs::remove_file(target)?;
+    }
+    fs::rename(temporary, target)
+}
+
+#[cfg(not(windows))]
+fn replace_file(temporary: &Path, target: &Path) -> io::Result<()> {
+    fs::rename(temporary, target)
+}
+
 pub fn save_baseline<P: AsRef<Path>>(baseline: &Baseline, path: P) -> io::Result<()> {
     if baseline.entries.keys().any(|path| !safe_relative_path(Path::new(path))) {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "baseline contains an unsafe relative path"));
@@ -485,10 +510,8 @@ pub fn save_baseline<P: AsRef<Path>>(baseline: &Baseline, path: P) -> io::Result
     }
     file.sync_all()?;
     drop(file);
-    fs::rename(&temporary, target)?;
-    let parent = target.parent().filter(|directory| !directory.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
-    File::open(parent)?.sync_all()?;
+    replace_file(&temporary, target)?;
+    sync_parent_directory(target)?;
     Ok(())
 }
 
