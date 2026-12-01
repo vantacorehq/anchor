@@ -572,7 +572,10 @@ impl<T> OkOrInvalid<T> for Option<T> {
 }
 
 pub fn post_webhook(url: &str, json_body: &str) -> io::Result<()> {
-    let (host, port, path, _) = parse_url(url)?;
+    let (host, port, path, is_https) = parse_url(url)?;
+    if is_https {
+        return Err(io::Error::new(io::ErrorKind::Unsupported, "HTTPS webhooks are not supported by the zero-dependency transport"));
+    }
     let mut stream = TcpStream::connect(format!("{}:{}", host, port))?;
     stream.set_write_timeout(Some(std::time::Duration::from_secs(10)))?;
     stream.set_read_timeout(Some(std::time::Duration::from_secs(10)))?;
@@ -582,7 +585,14 @@ pub fn post_webhook(url: &str, json_body: &str) -> io::Result<()> {
     );
     stream.write_all(req.as_bytes())?;
     let mut resp = String::new();
-    let _ = stream.read_to_string(&mut resp);
+    stream.read_to_string(&mut resp)?;
+    let status = resp.lines().next()
+        .and_then(|line| line.split_whitespace().nth(1))
+        .and_then(|code| code.parse::<u16>().ok())
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "invalid HTTP response status"))?;
+    if !(200..300).contains(&status) {
+        return Err(io::Error::other(format!("webhook returned HTTP {status}")));
+    }
     Ok(())
 }
 
@@ -621,10 +631,20 @@ fn parse_url(url: &str) -> io::Result<(String, u16, String, bool)> {
         Some(i) => (&rest[..i], &rest[i..]),
         None => (rest, "/"),
     };
+    if hostport.is_empty()
+        || hostport.contains('@')
+        || hostport.bytes().any(|byte| byte.is_ascii_whitespace() || byte == b'\\r' || byte == b'\\n')
+        || path.bytes().any(|byte| byte == b'\\r' || byte == b'\\n')
+    {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid webhook URL"));
+    }
     let (host, port) = if let Some(i) = hostport.rfind(':') {
         let p: u16 = hostport[i + 1..]
             .parse()
             .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "bad port"))?;
+        if p == 0 {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "port must be non-zero"));
+        }
         (hostport[..i].to_string(), p)
     } else {
         (
