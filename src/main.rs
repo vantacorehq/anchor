@@ -42,7 +42,7 @@ struct Flags {
     extra_ignores: Vec<String>,
 }
 
-fn parse_flags(args: &[String], defaults_root: &str, defaults_base: &str) -> Flags {
+fn parse_flags(args: &[String], defaults_root: &str, defaults_base: &str) -> Result<Flags, String> {
     let mut root = PathBuf::from(defaults_root);
     let mut baseline = PathBuf::from(defaults_base);
     let mut webhook = None;
@@ -53,48 +53,61 @@ fn parse_flags(args: &[String], defaults_root: &str, defaults_base: &str) -> Fla
     let mut extra_ignores = Vec::new();
     let mut positional = Vec::new();
     let mut i = 0;
+
     while i < args.len() {
         match args[i].as_str() {
             "--webhook" => {
-                i += 1;
-                if i < args.len() {
-                    webhook = Some(args[i].clone());
+                let value = args.get(i + 1).ok_or("--webhook requires a URL")?;
+                if value.trim().is_empty() {
+                    return Err("--webhook URL must not be empty".into());
                 }
+                webhook = Some(value.clone());
+                i += 1;
             }
             "--ignore" => {
-                i += 1;
-                if i < args.len() {
-                    extra_ignores.push(args[i].clone());
+                let value = args.get(i + 1).ok_or("--ignore requires a pattern")?;
+                if value.trim().is_empty() {
+                    return Err("--ignore pattern must not be empty".into());
                 }
+                extra_ignores.push(value.clone());
+                i += 1;
             }
             "--diff" => show_diff = true,
             "--json" => json = true,
             "--quiet" | "-q" => quiet = true,
             "--interval" => {
-                i += 1;
-                if i < args.len() {
-                    interval_ms = args[i].parse().unwrap_or(1000);
+                let value = args.get(i + 1).ok_or("--interval requires milliseconds")?;
+                interval_ms = value
+                    .parse::<u64>()
+                    .map_err(|_| format!("invalid --interval value: {value}"))?;
+                if interval_ms == 0 {
+                    return Err("--interval must be greater than zero".into());
                 }
+                i += 1;
             }
             "-h" | "--help" => {
                 usage();
                 process::exit(0);
             }
-            s if s.starts_with('-') => {
-                eprintln!("unknown flag: {}", s);
-                process::exit(1);
+            value if value.starts_with('-') => {
+                return Err(format!("unknown flag: {value}"));
             }
-            s => positional.push(s.to_string()),
+            value => positional.push(value.to_string()),
         }
         i += 1;
     }
-    if let Some(r) = positional.first() {
-        root = PathBuf::from(r);
+
+    if positional.len() > 2 {
+        return Err("expected at most two positional arguments: [dir] [baseline]".into());
     }
-    if let Some(b) = positional.get(1) {
-        baseline = PathBuf::from(b);
+    if let Some(value) = positional.first() {
+        root = PathBuf::from(value);
     }
-    Flags {
+    if let Some(value) = positional.get(1) {
+        baseline = PathBuf::from(value);
+    }
+
+    Ok(Flags {
         root,
         baseline,
         webhook,
@@ -103,7 +116,7 @@ fn parse_flags(args: &[String], defaults_root: &str, defaults_base: &str) -> Fla
         quiet,
         interval_ms,
         extra_ignores,
-    }
+    })
 }
 
 fn build_ignores(f: &Flags) -> std::io::Result<IgnoreList> {
@@ -122,7 +135,7 @@ fn load_ignores(f: &Flags) -> IgnoreList {
 }
 
 fn cmd_init(args: &[String]) {
-    let f = parse_flags(args, ".", ".anchor/baseline");
+    let f = parse_flags(args, ".", ".anchor/baseline").unwrap_or_else(|error| {\n        eprintln!("{error}");\n        usage();\n        process::exit(1);\n    });
     let ignores = load_ignores(&f);
     if !f.quiet {
         eprintln!("scanning {} …", f.root.display());
