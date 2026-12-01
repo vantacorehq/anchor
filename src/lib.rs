@@ -899,6 +899,25 @@ mod tests {
         let _ = fs::remove_file(path);
     }
 
+
+    #[test]
+    fn webhook_transport_rejects_https_instead_of_sending_plaintext() {
+        assert_eq!(
+            post_webhook("https://example.com/hook", "{}").unwrap_err().kind(),
+            io::ErrorKind::Unsupported
+        );
+    }
+
+    #[test]
+    fn webhook_url_rejects_header_injection() {
+        assert_eq!(
+            parse_url("http://example.com/hook\\r\\nHost: attacker")
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::InvalidInput
+        );
+    }
+
     #[test]
     fn sha256_empty() {
         let mut h = Sha256::new();
