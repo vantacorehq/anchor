@@ -653,8 +653,8 @@ fn parse_url(url: &str) -> io::Result<(String, u16, String, bool)> {
     };
     if hostport.is_empty()
         || hostport.contains('@')
-        || hostport.bytes().any(|byte| byte.is_ascii_whitespace() || byte == b'\\r' || byte == b'\\n')
-        || path.bytes().any(|byte| byte == b'\\r' || byte == b'\\n')
+        || hostport.bytes().any(|byte| byte.is_ascii_whitespace())
+        || path.bytes().any(|byte| byte <= 0x20 || byte == 0x7f)
     {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid webhook URL"));
     }
