@@ -221,6 +221,10 @@ fn pattern_match(pat: &str, rel: &str, name: &str) -> bool {
 
 pub fn scan<P: AsRef<Path>>(root: P, ignores: &IgnoreList) -> io::Result<Baseline> {
     let root = root.as_ref();
+    let root_meta = fs::symlink_metadata(root)?;
+    if root_meta.file_type().is_symlink() || !root_meta.is_dir() {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "scan root must be a real directory"));
+    }
     let mut paths: Vec<PathBuf> = Vec::new();
     collect_files(root, root, ignores, &mut paths)?;
     let n_threads = thread::available_parallelism()
@@ -422,8 +426,22 @@ pub fn diff(baseline: &Baseline, live: &Baseline, root: &Path, with_content_diff
     report
 }
 
+fn safe_relative_path(path: &Path) -> bool {
+    !path.as_os_str().is_empty()
+        && !path.is_absolute()
+        && path.components().all(|component| matches!(component, std::path::Component::Normal(_)))
+}
+
 fn content_diff_for(root: &Path, rel: &str) -> Option<String> {
-    let path = root.join(rel);
+    let relative = Path::new(rel);
+    if !safe_relative_path(relative) {
+        return None;
+    }
+    let root = fs::canonicalize(root).ok()?;
+    let path = fs::canonicalize(root.join(relative)).ok()?;
+    if !path.starts_with(&root) {
+        return None;
+    }
     let data = fs::read(&path).ok()?;
     if data.len() > 256 * 1024 {
         return Some("(file too large for content diff)".into());
@@ -441,6 +459,9 @@ fn content_diff_for(root: &Path, rel: &str) -> Option<String> {
 }
 
 pub fn save_baseline<P: AsRef<Path>>(baseline: &Baseline, path: P) -> io::Result<()> {
+    if baseline.entries.keys().any(|path| !safe_relative_path(Path::new(path))) {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "baseline contains an unsafe relative path"));
+    }
     let target = path.as_ref();
     let nonce = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
@@ -514,6 +535,9 @@ pub fn load_baseline<P: AsRef<Path>>(path: P) -> io::Result<Baseline> {
             } else {
                 encoded_path.to_string()
             };
+            if !safe_relative_path(Path::new(&path)) {
+                return Err(io::Error::new(io::ErrorKind::InvalidData, "unsafe path in baseline"));
+            }
             let sha256 = parse_hex32(hash_hex)?;
             entries.insert(
                 path.clone(),
