@@ -189,10 +189,17 @@ impl IgnoreList {
         }
         Ok(())
     }
+    /// Load defaults and the root's ignore file, preserving I/O errors.
+    pub fn try_for_root(root: &Path) -> io::Result<Self> {
+        let mut ignores = Self::from_defaults();
+        ignores.extend_from_file(&root.join(".anchorignore"))?;
+        Ok(ignores)
+    }
+
+    /// Compatibility helper. Prefer try_for_root when scan failures must be
+    /// reported rather than silently falling back to default ignores.
     pub fn for_root(root: &Path) -> Self {
-        let mut i = Self::from_defaults();
-        let _ = i.extend_from_file(&root.join(".anchorignore"));
-        i
+        Self::try_for_root(root).unwrap_or_else(|_| Self::from_defaults())
     }
     pub fn matches(&self, rel: &str) -> bool {
         let name = Path::new(rel)
