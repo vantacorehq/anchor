@@ -61,7 +61,7 @@ anchor check /var/www --ignore '*.log' --ignore 'cache/'
 | `--json` | Structured report on stdout |
 | `--quiet` / `-q` | Less stderr |
 | `--ignore <pat>` | Extra ignore (repeatable) |
-| `--webhook <url>` | POST JSON alert on drift |
+| `--webhook <url>` | POST JSON alert on drift over plain HTTP |
 | `--interval <ms>` | Watch poll interval (default 1000) |
 
 Exit codes: `0` clean · `1` drift · `2` error.
@@ -79,9 +79,11 @@ Put a `.anchorignore` in the monitored root (see `.anchorignore.example`).
 - Symlinks are **not** followed
 - Hashing is **parallel** across available CPUs
 
+Webhook transport currently supports plain HTTP only. HTTPS URLs are rejected rather than sent without TLS; use a local trusted relay if encrypted delivery is required.
+
 ## Baseline format
 
-Plain text `ANCHOR2`. Easy to audit. `ANCHOR1` still loads.
+Versioned text format `ANCHOR3`; paths are hex-encoded so spaces and newlines round-trip safely. `ANCHOR1` and `ANCHOR2` remain readable.
 
 ## CI
 
