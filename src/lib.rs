@@ -441,22 +441,33 @@ fn content_diff_for(root: &Path, rel: &str) -> Option<String> {
 }
 
 pub fn save_baseline<P: AsRef<Path>>(baseline: &Baseline, path: P) -> io::Result<()> {
-    let mut f = File::create(path)?;
-    writeln!(f, "ANCHOR2")?;
-    writeln!(f, "{}", baseline.created_at)?;
-    writeln!(f, "{}", baseline.entries.len())?;
-    for (path, e) in &baseline.entries {
+    let target = path.as_ref();
+    let nonce = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_err(|error| io::Error::other(error.to_string()))?
+        .as_nanos();
+    let temporary = target.with_extension(format!("anchor-tmp-{}-{nonce}", std::process::id()));
+    let mut file = OpenOptions::new().write(true).create_new(true).open(&temporary)?;
+    writeln!(file, "ANCHOR3")?;
+    writeln!(file, "{}", baseline.created_at)?;
+    writeln!(file, "{}", baseline.entries.len())?;
+    for (path, entry) in &baseline.entries {
         writeln!(
-            f,
+            file,
             "{} {} {} {} {}",
-            hex(&e.sha256),
-            e.size,
-            e.mtime_secs,
-            e.mode,
-            path
+            hex(&entry.sha256),
+            entry.size,
+            entry.mtime_secs,
+            entry.mode,
+            hex(path.as_bytes())
         )?;
     }
-    f.sync_all()?;
+    file.sync_all()?;
+    drop(file);
+    fs::rename(&temporary, target)?;
+    let parent = target.parent().filter(|directory| !directory.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    File::open(parent)?.sync_all()?;
     Ok(())
 }
 
