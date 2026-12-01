@@ -135,7 +135,11 @@ fn load_ignores(f: &Flags) -> IgnoreList {
 }
 
 fn cmd_init(args: &[String]) {
-    let f = parse_flags(args, ".", ".anchor/baseline").unwrap_or_else(|error| {\n        eprintln!("{error}");\n        usage();\n        process::exit(1);\n    });
+    let f = parse_flags(args, ".", ".anchor/baseline").unwrap_or_else(|error| {
+        eprintln!("{error}");
+        usage();
+        process::exit(1);
+    });
     let ignores = load_ignores(&f);
     if !f.quiet {
         eprintln!("scanning {} …", f.root.display());
