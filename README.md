@@ -92,3 +92,6 @@ Versioned text format `ANCHOR3`; paths are hex-encoded so spaces and newlines ro
 ## License
 
 MIT · Copyright 2026 vantacorehq
+
+
+Watch mode never updates the trusted baseline automatically. Review detected changes and explicitly run `anchor init` only when you intend to accept a new baseline.
