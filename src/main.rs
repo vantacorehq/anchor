@@ -106,17 +106,24 @@ fn parse_flags(args: &[String], defaults_root: &str, defaults_base: &str) -> Fla
     }
 }
 
-fn build_ignores(f: &Flags) -> IgnoreList {
-    let mut ig = IgnoreList::for_root(&f.root);
+fn build_ignores(f: &Flags) -> std::io::Result<IgnoreList> {
+    let mut ig = IgnoreList::try_for_root(&f.root)?;
     for p in &f.extra_ignores {
         ig.add(p);
     }
-    ig
+    Ok(ig)
+}
+
+fn load_ignores(f: &Flags) -> IgnoreList {
+    build_ignores(f).unwrap_or_else(|error| {
+        eprintln!("ignore configuration failed: {error}");
+        process::exit(2);
+    })
 }
 
 fn cmd_init(args: &[String]) {
     let f = parse_flags(args, ".", ".anchor/baseline");
-    let ignores = build_ignores(&f);
+    let ignores = load_ignores(&f);
     if !f.quiet {
         eprintln!("scanning {} …", f.root.display());
     }
@@ -144,7 +151,7 @@ fn cmd_init(args: &[String]) {
 
 fn cmd_check(args: &[String]) {
     let f = parse_flags(args, ".", ".anchor/baseline");
-    let ignores = build_ignores(&f);
+    let ignores = load_ignores(&f);
     let baseline = match load_baseline(&f.baseline) {
         Ok(b) => b,
         Err(e) => {
@@ -174,7 +181,7 @@ fn cmd_check(args: &[String]) {
 
 fn cmd_status(args: &[String]) {
     let f = parse_flags(args, ".", ".anchor/baseline");
-    let ignores = build_ignores(&f);
+    let ignores = load_ignores(&f);
     let baseline = match load_baseline(&f.baseline) {
         Ok(b) => b,
         Err(e) => {
@@ -230,11 +237,35 @@ fn cmd_status(args: &[String]) {
 
 fn cmd_watch(args: &[String]) {
     let f = parse_flags(args, ".", ".anchor/baseline");
-    let ignores = build_ignores(&f);
-    let mut baseline = match load_baseline(&f.baseline) {
+    let ignores = load_ignores(&f);
+    let baseline = match load_baseline(&f.baseline) {
         Ok(b) => b,
-        Err(_) => {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             if !f.quiet {
+                eprintln!("no baseline — creating {}", f.baseline.display());
+            }
+            let b = scan(&f.root, &ignores).unwrap_or_else(|e| {
+                eprintln!("scan failed: {}", e);
+                process::exit(2);
+            });
+            if let Some(parent) = f.baseline.parent() {
+                if let Err(error) = std::fs::create_dir_all(parent) {
+                    eprintln!("create baseline directory failed: {error}");
+                    process::exit(2);
+                }
+            }
+            if let Err(error) = save_baseline(&b, &f.baseline) {
+                eprintln!("write baseline failed: {error}");
+                process::exit(2);
+            }
+            b
+        }
+        Err(error) => {
+            eprintln!("load baseline failed: {error}");
+            process::exit(2);
+        }
+    };
+    if !f.quiet {
                 eprintln!("no baseline — creating {}", f.baseline.display());
             }
             let b = scan(&f.root, &ignores).unwrap_or_else(|e| {
@@ -295,8 +326,8 @@ fn cmd_watch(args: &[String]) {
                 println!();
             }
         }
-        baseline = live;
-        let _ = save_baseline(&baseline, &f.baseline);
+        // Keep the trusted baseline immutable: watch mode reports drift but
+        // must never silently bless modified files as the new baseline.
         maybe_webhook(&report, &f);
     }
 }
