@@ -4,7 +4,7 @@
 //! Zero external crates. See README.
 
 use std::collections::BTreeMap;
-use std::fs::{self, File};
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
@@ -229,10 +229,12 @@ pub fn scan<P: AsRef<Path>>(root: P, ignores: &IgnoreList) -> io::Result<Baselin
         .min(paths.len().max(1))
         .max(1);
     let results: Arc<Mutex<BTreeMap<String, Entry>>> = Arc::new(Mutex::new(BTreeMap::new()));
+    let errors: Arc<Mutex<Vec<(PathBuf, String)>>> = Arc::new(Mutex::new(Vec::new()));
     let chunk = paths.len().div_ceil(n_threads);
     thread::scope(|scope| {
         for piece in paths.chunks(chunk.max(1)) {
             let results = Arc::clone(&results);
+            let errors = Arc::clone(&errors);
             let root = root.to_path_buf();
             scope.spawn(move || {
                 for path in piece {
@@ -242,12 +244,26 @@ pub fn scan<P: AsRef<Path>>(root: P, ignores: &IgnoreList) -> io::Result<Baselin
                                 g.insert(entry.path.clone(), entry);
                             }
                         }
-                        Err(e) => eprintln!("warning: {}: {}", path.display(), e),
+                        Err(error) => {
+                            if let Ok(mut failures) = errors.lock() {
+                                failures.push((path.clone(), error.to_string()));
+                            }
+                        }
                     }
                 }
             });
         }
     });
+    let failures = match Arc::try_unwrap(errors) {
+        Ok(mutex) => mutex.into_inner().unwrap_or_default(),
+        Err(arc) => arc.lock().map(|items| items.clone()).unwrap_or_default(),
+    };
+    if let Some((path, error)) = failures.first() {
+        return Err(io::Error::other(format!(
+            "scan aborted: {} file(s) could not be read; first failure at {}: {}",
+            failures.len(), path.display(), error
+        )));
+    }
     let entries = match Arc::try_unwrap(results) {
         Ok(mutex) => mutex.into_inner().unwrap_or_default(),
         Err(arc) => arc.lock().map(|g| g.clone()).unwrap_or_default(),
@@ -292,7 +308,10 @@ fn collect_files(
         if ignores.matches(&name) {
             return Ok(());
         }
-        let mut entries: Vec<_> = fs::read_dir(current)?.filter_map(|e| e.ok()).collect();
+        let mut entries = Vec::new();
+        for entry in fs::read_dir(current)? {
+            entries.push(entry?);
+        }
         entries.sort_by_key(|e| e.file_name());
         for entry in entries {
             collect_files(root, &entry.path(), ignores, out)?;
