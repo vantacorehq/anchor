@@ -574,9 +574,6 @@ pub fn load_baseline<P: AsRef<Path>>(path: P) -> io::Result<Baseline> {
     if entries.len() != expected_count {
         return Err(io::Error::new(io::ErrorKind::InvalidData, "baseline entry count mismatch or duplicate path"));
     }
-    if lines.next().is_some() {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "unexpected trailing baseline data"));
-    }
     Ok(Baseline {
         entries,
         created_at,
