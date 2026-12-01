@@ -170,7 +170,11 @@ fn cmd_init(args: &[String]) {
 }
 
 fn cmd_check(args: &[String]) {
-    let f = parse_flags(args, ".", ".anchor/baseline");
+    let f = parse_flags(args, ".", ".anchor/baseline").unwrap_or_else(|error| {
+        eprintln!("{error}");
+        usage();
+        process::exit(1);
+    });
     let ignores = load_ignores(&f);
     let baseline = match load_baseline(&f.baseline) {
         Ok(b) => b,
@@ -200,7 +204,11 @@ fn cmd_check(args: &[String]) {
 }
 
 fn cmd_status(args: &[String]) {
-    let f = parse_flags(args, ".", ".anchor/baseline");
+    let f = parse_flags(args, ".", ".anchor/baseline").unwrap_or_else(|error| {
+        eprintln!("{error}");
+        usage();
+        process::exit(1);
+    });
     let ignores = load_ignores(&f);
     let baseline = match load_baseline(&f.baseline) {
         Ok(b) => b,
@@ -256,7 +264,11 @@ fn cmd_status(args: &[String]) {
 }
 
 fn cmd_watch(args: &[String]) {
-    let f = parse_flags(args, ".", ".anchor/baseline");
+    let f = parse_flags(args, ".", ".anchor/baseline").unwrap_or_else(|error| {
+        eprintln!("{error}");
+        usage();
+        process::exit(1);
+    });
     let ignores = load_ignores(&f);
     let baseline = match load_baseline(&f.baseline) {
         Ok(b) => b,
