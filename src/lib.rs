@@ -970,6 +970,22 @@ mod tests {
     }
 
     #[test]
+    fn try_for_root_reports_invalid_ignore_file_encoding() {
+        let dir = std::env::temp_dir().join(format!(
+            "anchor-ignore-invalid-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join(".anchorignore"), [0xff, 0xfe]).unwrap();
+        assert_eq!(
+            IgnoreList::try_for_root(&dir).unwrap_err().kind(),
+            io::ErrorKind::InvalidData
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn ignore_patterns() {
         let mut ig = IgnoreList::new();
         ig.add("*.log");
