@@ -480,6 +480,7 @@ pub fn load_baseline<P: AsRef<Path>>(path: P) -> io::Result<Baseline> {
     let version = match magic {
         "ANCHOR1" => 1,
         "ANCHOR2" => 2,
+        "ANCHOR3" => 3,
         _ => {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
@@ -491,7 +492,7 @@ pub fn load_baseline<P: AsRef<Path>>(path: P) -> io::Result<Baseline> {
         .next()
         .and_then(|s| s.parse().ok())
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "bad created_at"))?;
-    let _count: usize = lines
+    let expected_count: usize = lines
         .next()
         .and_then(|s| s.parse().ok())
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "bad count"))?;
@@ -506,7 +507,13 @@ pub fn load_baseline<P: AsRef<Path>>(path: P) -> io::Result<Baseline> {
             let hash_hex = parts.next().ok_or_invalid("hash")?;
             let size: u64 = parts.next().and_then(|s| s.parse().ok()).ok_or_invalid("size")?;
             let mtime_secs: u64 = parts.next().and_then(|s| s.parse().ok()).ok_or_invalid("mtime")?;
-            let path = parts.next().ok_or_invalid("path")?.to_string();
+            let encoded_path = parts.next().ok_or_invalid("path")?;
+            let path = if version == 3 {
+                String::from_utf8(parse_hex_bytes(encoded_path)?)
+                    .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "baseline path is not UTF-8"))?
+            } else {
+                encoded_path.to_string()
+            };
             let sha256 = parse_hex32(hash_hex)?;
             entries.insert(
                 path.clone(),
@@ -537,6 +544,12 @@ pub fn load_baseline<P: AsRef<Path>>(path: P) -> io::Result<Baseline> {
                 },
             );
         }
+    }
+    if entries.len() != expected_count {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "baseline entry count mismatch or duplicate path"));
+    }
+    if lines.next().is_some() {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "unexpected trailing baseline data"));
     }
     Ok(Baseline {
         entries,
@@ -677,6 +690,19 @@ fn parse_hex32(s: &str) -> io::Result<[u8; 32]> {
         *byte = (hi << 4) | lo;
     }
     Ok(out)
+}
+
+fn parse_hex_bytes(input: &str) -> io::Result<Vec<u8>> {
+    if input.len() % 2 != 0 || !input.is_ascii() {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "invalid path hex"));
+    }
+    let mut output = Vec::with_capacity(input.len() / 2);
+    for pair in input.as_bytes().chunks_exact(2) {
+        let high = hex_val(pair[0])?;
+        let low = hex_val(pair[1])?;
+        output.push((high << 4) | low);
+    }
+    Ok(output)
 }
 
 fn hex_val(c: u8) -> io::Result<u8> {
