@@ -611,8 +611,17 @@ pub fn post_webhook(url: &str, json_body: &str) -> io::Result<()> {
         path, host, json_body.len(), json_body
     );
     stream.write_all(req.as_bytes())?;
+    const MAX_RESPONSE_BYTES: u64 = 64 * 1024;
     let mut resp = String::new();
-    stream.read_to_string(&mut resp)?;
+    let read = stream
+        .take(MAX_RESPONSE_BYTES + 1)
+        .read_to_string(&mut resp)?;
+    if read as u64 > MAX_RESPONSE_BYTES {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "webhook response exceeds 64 KiB",
+        ));
+    }
     let status = resp.lines().next()
         .and_then(|line| line.split_whitespace().nth(1))
         .and_then(|code| code.parse::<u16>().ok())
@@ -660,6 +669,9 @@ fn parse_url(url: &str) -> io::Result<(String, u16, String, bool)> {
     };
     if hostport.is_empty()
         || hostport.contains('@')
+        || hostport.contains('?')
+        || hostport.contains('#')
+        || path.contains('#')
         || hostport.bytes().any(|byte| byte.is_ascii_whitespace())
         || path.bytes().any(|byte| byte <= 0x20 || byte == 0x7f)
     {
@@ -937,6 +949,37 @@ mod tests {
             post_webhook("https://example.com/hook", "{}").unwrap_err().kind(),
             io::ErrorKind::Unsupported
         );
+    }
+
+    #[test]
+    fn webhook_url_rejects_fragments_and_query_without_a_path() {
+        assert!(parse_url("http://example.com/hook#fragment").is_err());
+        assert!(parse_url("http://example.com?token=secret").is_err());
+    }
+
+    #[test]
+    fn webhook_response_is_bounded() {
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = thread::spawn(move || {
+            let (mut socket, _) = listener.accept().unwrap();
+            let mut request = [0u8; 1024];
+            let _ = socket.read(&mut request);
+            let body = "x".repeat(70 * 1024);
+            write!(
+                socket,
+                "HTTP/1.1 200 OK\\r\\nContent-Length: {}\\r\\nConnection: close\\r\\n\\r\\n{}",
+                body.len(),
+                body
+            )
+            .unwrap();
+        });
+
+        let error = post_webhook(&format!("http://{address}/hook"), "{}").unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+        server.join().unwrap();
     }
 
     #[test]
