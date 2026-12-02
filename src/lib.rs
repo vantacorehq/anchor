@@ -133,8 +133,8 @@ fn json_str(s: &str) -> String {
         match c {
             '"' => o.push_str("\\\""),
             '\\' => o.push_str("\\\\"),
-            '\n' => o.push_str("\\n"),
-            '\r' => o.push_str("\\r"),
+            '\n' => o.push_str("\n"),
+            '\r' => o.push_str("\r"),
             '\t' => o.push_str("\\t"),
             c if (c as u32) < 0x20 => o.push_str(&format!("\\u{:04x}", c as u32)),
             c => o.push(c),
@@ -646,7 +646,7 @@ pub fn webhook_payload(report: &Report, root: &str) -> String {
     let escaped = content
         .replace('\\', "\\\\")
         .replace('"', "\\\"")
-        .replace('\n', "\\n")
+        .replace('\n', "\n")
         .replace('\r', "");
     format!(r#"{{"content":"{}"}}"#, escaped)
 }
@@ -970,7 +970,7 @@ mod tests {
             let body = "x".repeat(70 * 1024);
             write!(
                 socket,
-                "HTTP/1.1 200 OK\\r\\nContent-Length: {}\\r\\nConnection: close\\r\\n\\r\\n{}",
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                 body.len(),
                 body
             )
@@ -985,7 +985,7 @@ mod tests {
     #[test]
     fn webhook_url_rejects_header_injection() {
         assert_eq!(
-            parse_url("http://example.com/hook\\r\\nHost: attacker")
+            parse_url("http://example.com/hook\r\nHost: attacker")
                 .unwrap_err()
                 .kind(),
             io::ErrorKind::InvalidInput
