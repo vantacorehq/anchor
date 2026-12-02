@@ -212,7 +212,7 @@ impl IgnoreList {
 
 fn pattern_match(pat: &str, rel: &str, name: &str) -> bool {
     if let Some(suf) = pat.strip_prefix("*.") {
-        return name.ends_with(suf) || name.ends_with(&format!(".{}", suf));
+        return name.ends_with(&format!(".{}", suf));
     }
     if let Some(suf) = pat.strip_prefix('*') {
         return rel.ends_with(suf) || name.ends_with(suf);
@@ -993,6 +993,8 @@ mod tests {
         assert!(ig.matches("app.log"));
         assert!(ig.matches("tmp/x"));
         assert!(!ig.matches("app.txt"));
+        assert!(!ig.matches("notlog"));
+        assert!(!ig.matches("archive.logx"));
     }
 
     #[test]
