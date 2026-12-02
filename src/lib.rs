@@ -133,8 +133,8 @@ fn json_str(s: &str) -> String {
         match c {
             '"' => o.push_str("\\\""),
             '\\' => o.push_str("\\\\"),
-            '\n' => o.push_str("\n"),
-            '\r' => o.push_str("\r"),
+            '\n' => o.push_str("\\n"),
+            '\r' => o.push_str("\\r"),
             '\t' => o.push_str("\\t"),
             c if (c as u32) < 0x20 => o.push_str(&format!("\\u{:04x}", c as u32)),
             c => o.push(c),
@@ -643,12 +643,8 @@ pub fn webhook_payload(report: &Report, root: &str) -> String {
         ));
     }
     let content = lines.join("\n");
-    let escaped = content
-        .replace('\\', "\\\\")
-        .replace('"', "\\\"")
-        .replace('\n', "\n")
-        .replace('\r', "");
-    format!(r#"{{"content":"{}"}}"#, escaped)
+    let escaped = json_str(&content);
+    format!(r#"{{"content":{}}}"#, escaped)
 }
 
 fn parse_url(url: &str) -> io::Result<(String, u16, String, bool)> {
@@ -942,6 +938,14 @@ mod tests {
         let _ = fs::remove_file(path);
     }
 
+
+    #[test]
+    fn json_string_escapes_all_json_control_characters() {
+        assert_eq!(
+            json_str("a\nb\r\t\"\\\0"),
+            r#""a\nb\r\t\"\\\u0000""#
+        );
+    }
 
     #[test]
     fn webhook_transport_rejects_https_instead_of_sending_plaintext() {
