@@ -479,10 +479,35 @@ fn sync_parent_directory(_target: &Path) -> io::Result<()> {
 
 #[cfg(windows)]
 fn replace_file(temporary: &Path, target: &Path) -> io::Result<()> {
-    if target.exists() {
-        fs::remove_file(target)?;
+    use std::os::windows::ffi::OsStrExt;
+
+    use std::ffi::OsStr;
+    use std::os::raw::c_int;
+
+    const MOVEFILE_REPLACE_EXISTING: u32 = 0x1;
+    const MOVEFILE_WRITE_THROUGH: u32 = 0x8;
+
+    #[link(name = "Kernel32")]
+    unsafe extern "system" {
+        fn MoveFileExW(existing: *const u16, replacement: *const u16, flags: u32) -> c_int;
     }
-    fs::rename(temporary, target)
+
+    let existing: Vec<u16> = OsStr::new(temporary).encode_wide().chain(Some(0)).collect();
+    let replacement: Vec<u16> = OsStr::new(target).encode_wide().chain(Some(0)).collect();
+    // MoveFileExW replaces the destination as one filesystem operation. Unlike
+    // remove-then-rename, a failed replacement leaves the previous baseline intact.
+    let ok = unsafe {
+        MoveFileExW(
+            existing.as_ptr(),
+            replacement.as_ptr(),
+            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
+        )
+    };
+    if ok == 0 {
+        Err(io::Error::last_os_error())
+    } else {
+        Ok(())
+    }
 }
 
 #[cfg(not(windows))]
@@ -500,26 +525,34 @@ pub fn save_baseline<P: AsRef<Path>>(baseline: &Baseline, path: P) -> io::Result
         .map_err(|error| io::Error::other(error.to_string()))?
         .as_nanos();
     let temporary = target.with_extension(format!("anchor-tmp-{}-{nonce}", std::process::id()));
-    let mut file = OpenOptions::new().write(true).create_new(true).open(&temporary)?;
-    writeln!(file, "ANCHOR3")?;
-    writeln!(file, "{}", baseline.created_at)?;
-    writeln!(file, "{}", baseline.entries.len())?;
-    for (path, entry) in &baseline.entries {
-        writeln!(
-            file,
-            "{} {} {} {} {}",
-            hex(&entry.sha256),
-            entry.size,
-            entry.mtime_secs,
-            entry.mode,
-            hex(path.as_bytes())
-        )?;
+
+    let result = (|| {
+        let mut file = OpenOptions::new().write(true).create_new(true).open(&temporary)?;
+        writeln!(file, "ANCHOR3")?;
+        writeln!(file, "{}", baseline.created_at)?;
+        writeln!(file, "{}", baseline.entries.len())?;
+        for (path, entry) in &baseline.entries {
+            writeln!(
+                file,
+                "{} {} {} {} {}",
+                hex(&entry.sha256),
+                entry.size,
+                entry.mtime_secs,
+                entry.mode,
+                hex(path.as_bytes())
+            )?;
+        }
+        file.sync_all()?;
+        drop(file);
+        replace_file(&temporary, target)?;
+        sync_parent_directory(target)?;
+        Ok(())
+    })();
+
+    if result.is_err() {
+        let _ = fs::remove_file(&temporary);
     }
-    file.sync_all()?;
-    drop(file);
-    replace_file(&temporary, target)?;
-    sync_parent_directory(target)?;
-    Ok(())
+    result
 }
 
 pub fn load_baseline<P: AsRef<Path>>(path: P) -> io::Result<Baseline> {
@@ -917,6 +950,30 @@ mod tests {
         let loaded = load_baseline(&path).unwrap();
         assert_eq!(loaded.entries, baseline.entries);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn saving_over_existing_baseline_replaces_it_without_losing_the_file() {
+        let dir = std::env::temp_dir().join(format!(
+            "anchor-overwrite-test-{}",
+            SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_nanos()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("baseline.anchor");
+        fs::write(&path, b"old baseline").unwrap();
+
+        let baseline = Baseline {
+            entries: BTreeMap::new(),
+            created_at: 42,
+        };
+        save_baseline(&baseline, &path).unwrap();
+        let loaded = load_baseline(&path).unwrap();
+        assert_eq!(loaded.created_at, 42);
+        assert!(loaded.entries.is_empty());
+
+        let leftovers = fs::read_dir(&dir).unwrap().count();
+        assert_eq!(leftovers, 1, "temporary baseline file was left behind");
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
