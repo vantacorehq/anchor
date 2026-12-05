@@ -808,6 +808,7 @@ fn open_regular_file_nofollow(path: &Path) -> io::Result<File> {
     Ok(file)
 }
 
+#[cfg(test)]
 fn hash_file(path: &Path) -> io::Result<[u8; 32]> {
     hash_open_file(open_regular_file_nofollow(path)?)
 }
