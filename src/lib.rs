@@ -1143,7 +1143,7 @@ mod tests {
             let mut request = [0u8; 1024];
             let _ = socket.read(&mut request);
             socket
-                .write_all(b"HTTP/1.1 200 OK\\r\\nContent-Length: 1\\r\\nConnection: close\\r\\n\\r\\n\\xff")
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 1\r\nConnection: close\r\n\r\n\xff")
                 .unwrap();
         });
 
