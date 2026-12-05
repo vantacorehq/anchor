@@ -332,8 +332,11 @@ fn collect_files(
 }
 
 fn hash_file_entry(root: &Path, path: &Path) -> io::Result<Entry> {
-    let meta = fs::symlink_metadata(path)?;
-    let hash = hash_file(path)?;
+    // Read metadata and contents through the same no-follow file handle so a
+    // path replacement cannot pair one file's size/mode with another's hash.
+    let file = open_regular_file_nofollow(path)?;
+    let meta = file.metadata()?;
+    let hash = hash_open_file(file)?;
     let mtime_secs = meta
         .modified()
         .unwrap_or(SystemTime::UNIX_EPOCH)
@@ -355,11 +358,9 @@ fn hash_file_entry(root: &Path, path: &Path) -> io::Result<Entry> {
 }
 
 pub fn hash_path(path: &Path) -> io::Result<Entry> {
-    let meta = fs::symlink_metadata(path)?;
-    if !meta.is_file() {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a regular file"));
-    }
-    let hash = hash_file(path)?;
+    let file = open_regular_file_nofollow(path)?;
+    let meta = file.metadata()?;
+    let hash = hash_open_file(file)?;
     let mtime_secs = meta
         .modified()
         .unwrap_or(SystemTime::UNIX_EPOCH)
@@ -639,24 +640,36 @@ pub fn post_webhook(url: &str, json_body: &str) -> io::Result<()> {
     let mut stream = TcpStream::connect(format!("{}:{}", host, port))?;
     stream.set_write_timeout(Some(std::time::Duration::from_secs(10)))?;
     stream.set_read_timeout(Some(std::time::Duration::from_secs(10)))?;
+    let host_header = if (is_https && port != 443) || (!is_https && port != 80) {
+        format!("{host}:{port}")
+    } else {
+        host.clone()
+    };
     let req = format!(
         "POST {} HTTP/1.1\r\nHost: {}\r\nUser-Agent: anchor/0.3\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-        path, host, json_body.len(), json_body
+        path, host_header, json_body.len(), json_body
     );
     stream.write_all(req.as_bytes())?;
     const MAX_RESPONSE_BYTES: u64 = 64 * 1024;
-    let mut resp = String::new();
+    let mut response = Vec::new();
     let read = stream
         .take(MAX_RESPONSE_BYTES + 1)
-        .read_to_string(&mut resp)?;
+        .read_to_end(&mut response)?;
     if read as u64 > MAX_RESPONSE_BYTES {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
             "webhook response exceeds 64 KiB",
         ));
     }
-    let status = resp.lines().next()
-        .and_then(|line| line.split_whitespace().nth(1))
+    let status_line = response
+        .split(|byte| *byte == b'\n')
+        .next()
+        .unwrap_or_default();
+    let status_line = std::str::from_utf8(status_line.strip_suffix(b"\r").unwrap_or(status_line))
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "invalid HTTP response status"))?;
+    let status = status_line
+        .split_whitespace()
+        .nth(1)
         .and_then(|code| code.parse::<u16>().ok())
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "invalid HTTP response status"))?;
     if !(200..300).contains(&status) {
@@ -706,20 +719,43 @@ fn parse_url(url: &str) -> io::Result<(String, u16, String, bool)> {
     {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid webhook URL"));
     }
-    let (host, port) = if let Some(i) = hostport.rfind(':') {
-        let p: u16 = hostport[i + 1..]
-            .parse()
-            .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "bad port"))?;
-        if p == 0 {
-            return Err(io::Error::new(io::ErrorKind::InvalidInput, "port must be non-zero"));
-        }
-        (hostport[..i].to_string(), p)
+    let default_port = if scheme == "https" { 443 } else { 80 };
+    let (host, port) = if hostport.starts_with('[') {
+        let close = hostport.find(']').ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidInput, "invalid bracketed IPv6 host")
+        })?;
+        let host = &hostport[..=close];
+        let suffix = &hostport[close + 1..];
+        let port = if suffix.is_empty() {
+            default_port
+        } else if let Some(raw_port) = suffix.strip_prefix(':') {
+            raw_port.parse::<u16>()
+                .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "bad port"))?
+        } else {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid host suffix"));
+        };
+        (host.to_string(), port)
     } else {
-        (
-            hostport.to_string(),
-            if scheme == "https" { 443 } else { 80 },
-        )
+        if hostport.matches(':').count() > 1 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "IPv6 webhook hosts must be enclosed in brackets",
+            ));
+        }
+        if let Some((host, raw_port)) = hostport.rsplit_once(':') {
+            let port = raw_port.parse::<u16>()
+                .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "bad port"))?;
+            (host.to_string(), port)
+        } else {
+            (hostport.to_string(), default_port)
+        }
     };
+    if host.is_empty() {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "webhook host is empty"));
+    }
+    if port == 0 {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "port must be non-zero"));
+    }
     Ok((host, port, path.to_string(), scheme == "https"))
 }
 
@@ -772,12 +808,16 @@ fn open_regular_file_nofollow(path: &Path) -> io::Result<File> {
     Ok(file)
 }
 
+#[cfg(test)]
 fn hash_file(path: &Path) -> io::Result<[u8; 32]> {
-    let mut f = open_regular_file_nofollow(path)?;
+    hash_open_file(open_regular_file_nofollow(path)?)
+}
+
+fn hash_open_file(mut file: File) -> io::Result<[u8; 32]> {
     let mut hasher = Sha256::new();
     let mut buf = [0u8; 8192];
     loop {
-        let n = f.read(&mut buf)?;
+        let n = file.read(&mut buf)?;
         if n == 0 {
             break;
         }
@@ -1049,9 +1089,71 @@ mod tests {
     }
 
     #[test]
+    fn webhook_url_accepts_bracketed_ipv6_without_explicit_port() {
+        assert_eq!(
+            parse_url("http://[::1]/hook").unwrap(),
+            ("[::1]".to_string(), 80, "/hook".to_string(), false)
+        );
+        assert_eq!(
+            parse_url("https://[2001:db8::1]:8443/hook").unwrap(),
+            ("[2001:db8::1]".to_string(), 8443, "/hook".to_string(), true)
+        );
+        assert!(parse_url("http://2001:db8::1/hook").is_err());
+    }
+
+    #[test]
+    fn webhook_request_includes_non_default_port_in_host_header() {
+        use std::io::{BufRead, BufReader};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = thread::spawn(move || {
+            let (mut socket, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(socket.try_clone().unwrap());
+            let mut request = String::new();
+            loop {
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                if line == "\r\n" || line.is_empty() {
+                    break;
+                }
+                request.push_str(&line);
+            }
+            socket
+                .write_all(b"HTTP/1.1 204 No Content\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                .unwrap();
+            request
+        });
+
+        post_webhook(&format!("http://{address}/hook"), "{}").unwrap();
+        let request = server.join().unwrap();
+        assert!(request.contains(&format!("Host: {address}\r\n")));
+    }
+
+    #[test]
     fn webhook_url_rejects_fragments_and_query_without_a_path() {
         assert!(parse_url("http://example.com/hook#fragment").is_err());
         assert!(parse_url("http://example.com?token=secret").is_err());
+    }
+
+    #[test]
+    fn webhook_accepts_valid_status_with_non_utf8_response_body() {
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = thread::spawn(move || {
+            let (mut socket, _) = listener.accept().unwrap();
+            let mut request = [0u8; 1024];
+            let _ = socket.read(&mut request);
+            socket
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 1\r\nConnection: close\r\n\r\n\xff")
+                .unwrap();
+        });
+
+        post_webhook(&format!("http://{address}/hook"), "{}").unwrap();
+        server.join().unwrap();
     }
 
     #[test]
