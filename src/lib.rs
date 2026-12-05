@@ -650,18 +650,25 @@ pub fn post_webhook(url: &str, json_body: &str) -> io::Result<()> {
     );
     stream.write_all(req.as_bytes())?;
     const MAX_RESPONSE_BYTES: u64 = 64 * 1024;
-    let mut resp = String::new();
+    let mut response = Vec::new();
     let read = stream
         .take(MAX_RESPONSE_BYTES + 1)
-        .read_to_string(&mut resp)?;
+        .read_to_end(&mut response)?;
     if read as u64 > MAX_RESPONSE_BYTES {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
             "webhook response exceeds 64 KiB",
         ));
     }
-    let status = resp.lines().next()
-        .and_then(|line| line.split_whitespace().nth(1))
+    let status_line = response
+        .split(|byte| *byte == b'\\n')
+        .next()
+        .unwrap_or_default();
+    let status_line = std::str::from_utf8(status_line.strip_suffix(b"\\r").unwrap_or(status_line))
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "invalid HTTP response status"))?;
+    let status = status_line
+        .split_whitespace()
+        .nth(1)
         .and_then(|code| code.parse::<u16>().ok())
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "invalid HTTP response status"))?;
     if !(200..300).contains(&status) {
@@ -1123,6 +1130,25 @@ mod tests {
     fn webhook_url_rejects_fragments_and_query_without_a_path() {
         assert!(parse_url("http://example.com/hook#fragment").is_err());
         assert!(parse_url("http://example.com?token=secret").is_err());
+    }
+
+    #[test]
+    fn webhook_accepts_valid_status_with_non_utf8_response_body() {
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = thread::spawn(move || {
+            let (mut socket, _) = listener.accept().unwrap();
+            let mut request = [0u8; 1024];
+            let _ = socket.read(&mut request);
+            socket
+                .write_all(b"HTTP/1.1 200 OK\\r\\nContent-Length: 1\\r\\nConnection: close\\r\\n\\r\\n\\xff")
+                .unwrap();
+        });
+
+        post_webhook(&format!("http://{address}/hook"), "{}").unwrap();
+        server.join().unwrap();
     }
 
     #[test]
