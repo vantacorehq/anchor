@@ -639,9 +639,14 @@ pub fn post_webhook(url: &str, json_body: &str) -> io::Result<()> {
     let mut stream = TcpStream::connect(format!("{}:{}", host, port))?;
     stream.set_write_timeout(Some(std::time::Duration::from_secs(10)))?;
     stream.set_read_timeout(Some(std::time::Duration::from_secs(10)))?;
+    let host_header = if (is_https && port != 443) || (!is_https && port != 80) {
+        format!("{host}:{port}")
+    } else {
+        host.clone()
+    };
     let req = format!(
         "POST {} HTTP/1.1\r\nHost: {}\r\nUser-Agent: anchor/0.3\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-        path, host, json_body.len(), json_body
+        path, host_header, json_body.len(), json_body
     );
     stream.write_all(req.as_bytes())?;
     const MAX_RESPONSE_BYTES: u64 = 64 * 1024;
@@ -706,20 +711,43 @@ fn parse_url(url: &str) -> io::Result<(String, u16, String, bool)> {
     {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid webhook URL"));
     }
-    let (host, port) = if let Some(i) = hostport.rfind(':') {
-        let p: u16 = hostport[i + 1..]
-            .parse()
-            .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "bad port"))?;
-        if p == 0 {
-            return Err(io::Error::new(io::ErrorKind::InvalidInput, "port must be non-zero"));
-        }
-        (hostport[..i].to_string(), p)
+    let default_port = if scheme == "https" { 443 } else { 80 };
+    let (host, port) = if hostport.starts_with('[') {
+        let close = hostport.find(']').ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidInput, "invalid bracketed IPv6 host")
+        })?;
+        let host = &hostport[..=close];
+        let suffix = &hostport[close + 1..];
+        let port = if suffix.is_empty() {
+            default_port
+        } else if let Some(raw_port) = suffix.strip_prefix(':') {
+            raw_port.parse::<u16>()
+                .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "bad port"))?
+        } else {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid host suffix"));
+        };
+        (host.to_string(), port)
     } else {
-        (
-            hostport.to_string(),
-            if scheme == "https" { 443 } else { 80 },
-        )
+        if hostport.matches(':').count() > 1 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "IPv6 webhook hosts must be enclosed in brackets",
+            ));
+        }
+        if let Some((host, raw_port)) = hostport.rsplit_once(':') {
+            let port = raw_port.parse::<u16>()
+                .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "bad port"))?;
+            (host.to_string(), port)
+        } else {
+            (hostport.to_string(), default_port)
+        }
     };
+    if host.is_empty() {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "webhook host is empty"));
+    }
+    if port == 0 {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "port must be non-zero"));
+    }
     Ok((host, port, path.to_string(), scheme == "https"))
 }
 
@@ -1046,6 +1074,49 @@ mod tests {
             post_webhook("https://example.com/hook", "{}").unwrap_err().kind(),
             io::ErrorKind::Unsupported
         );
+    }
+
+    #[test]
+    fn webhook_url_accepts_bracketed_ipv6_without_explicit_port() {
+        assert_eq!(
+            parse_url("http://[::1]/hook").unwrap(),
+            ("[::1]".to_string(), 80, "/hook".to_string(), false)
+        );
+        assert_eq!(
+            parse_url("https://[2001:db8::1]:8443/hook").unwrap(),
+            ("[2001:db8::1]".to_string(), 8443, "/hook".to_string(), true)
+        );
+        assert!(parse_url("http://2001:db8::1/hook").is_err());
+    }
+
+    #[test]
+    fn webhook_request_includes_non_default_port_in_host_header() {
+        use std::io::{BufRead, BufReader};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = thread::spawn(move || {
+            let (mut socket, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(socket.try_clone().unwrap());
+            let mut request = String::new();
+            loop {
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                if line == "\\r\\n" || line.is_empty() {
+                    break;
+                }
+                request.push_str(&line);
+            }
+            socket
+                .write_all(b"HTTP/1.1 204 No Content\\r\\nContent-Length: 0\\r\\nConnection: close\\r\\n\\r\\n")
+                .unwrap();
+            request
+        });
+
+        post_webhook(&format!("http://{address}/hook"), "{}").unwrap();
+        let request = server.join().unwrap();
+        assert!(request.contains(&format!("Host: {address}\\r\\n")));
     }
 
     #[test]
