@@ -661,10 +661,10 @@ pub fn post_webhook(url: &str, json_body: &str) -> io::Result<()> {
         ));
     }
     let status_line = response
-        .split(|byte| *byte == b'\\n')
+        .split(|byte| *byte == b'\n')
         .next()
         .unwrap_or_default();
-    let status_line = std::str::from_utf8(status_line.strip_suffix(b"\\r").unwrap_or(status_line))
+    let status_line = std::str::from_utf8(status_line.strip_suffix(b"\r").unwrap_or(status_line))
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "invalid HTTP response status"))?;
     let status = status_line
         .split_whitespace()
