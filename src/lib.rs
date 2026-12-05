@@ -736,8 +736,44 @@ fn file_mode(meta: &fs::Metadata) -> u32 {
     }
 }
 
+fn open_regular_file_nofollow(path: &Path) -> io::Result<File> {
+    let mut options = OpenOptions::new();
+    options.read(true);
+
+    // Refuse a final-component symlink at open time, not only during the
+    // earlier metadata check. This closes the scan/hash TOCTOU window on
+    // platforms that provide an equivalent no-follow open flag.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        #[cfg(any(target_os = "linux", target_os = "android"))]
+        const NOFOLLOW: i32 = 0x20000;
+        #[cfg(any(target_os = "macos", target_os = "ios", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly"))]
+        const NOFOLLOW: i32 = 0x100;
+        #[cfg(not(any(target_os = "linux", target_os = "android", target_os = "macos", target_os = "ios", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly")))]
+        const NOFOLLOW: i32 = 0;
+        options.custom_flags(NOFOLLOW);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x00200000;
+        options.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
+    }
+
+    let file = options.open(path)?;
+    let metadata = file.metadata()?;
+    if !metadata.is_file() || metadata.file_type().is_symlink() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "refusing to hash a non-regular file or symbolic link",
+        ));
+    }
+    Ok(file)
+}
+
 fn hash_file(path: &Path) -> io::Result<[u8; 32]> {
-    let mut f = File::open(path)?;
+    let mut f = open_regular_file_nofollow(path)?;
     let mut hasher = Sha256::new();
     let mut buf = [0u8; 8192];
     loop {
@@ -1051,6 +1087,28 @@ mod tests {
                 .kind(),
             io::ErrorKind::InvalidInput
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn hash_file_refuses_symlink_even_when_target_is_regular() {
+        use std::os::unix::fs::symlink;
+        let dir = std::env::temp_dir().join(format!(
+            "anchor-nofollow-{}-{}",
+            std::process::id(),
+            now_secs()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        let target = dir.join("target");
+        let link = dir.join("link");
+        fs::write(&target, b"trusted target").unwrap();
+        symlink(&target, &link).unwrap();
+
+        assert!(
+            hash_file(&link).is_err(),
+            "hashing must reject a symlink regardless of the platform-specific error kind"
+        );
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
