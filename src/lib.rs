@@ -1104,11 +1104,10 @@ mod tests {
         fs::write(&target, b"trusted target").unwrap();
         symlink(&target, &link).unwrap();
 
-        let error = hash_file(&link).unwrap_err();
-        assert!(matches!(
-            error.kind(),
-            io::ErrorKind::InvalidInput | io::ErrorKind::Other
-        ));
+        assert!(
+            hash_file(&link).is_err(),
+            "hashing must reject a symlink regardless of the platform-specific error kind"
+        );
         fs::remove_dir_all(&dir).unwrap();
     }
 
