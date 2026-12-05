@@ -1103,20 +1103,20 @@ mod tests {
             loop {
                 let mut line = String::new();
                 reader.read_line(&mut line).unwrap();
-                if line == "\\r\\n" || line.is_empty() {
+                if line == "\r\n" || line.is_empty() {
                     break;
                 }
                 request.push_str(&line);
             }
             socket
-                .write_all(b"HTTP/1.1 204 No Content\\r\\nContent-Length: 0\\r\\nConnection: close\\r\\n\\r\\n")
+                .write_all(b"HTTP/1.1 204 No Content\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
                 .unwrap();
             request
         });
 
         post_webhook(&format!("http://{address}/hook"), "{}").unwrap();
         let request = server.join().unwrap();
-        assert!(request.contains(&format!("Host: {address}\\r\\n")));
+        assert!(request.contains(&format!("Host: {address}\r\n")));
     }
 
     #[test]
