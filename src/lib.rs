@@ -332,8 +332,11 @@ fn collect_files(
 }
 
 fn hash_file_entry(root: &Path, path: &Path) -> io::Result<Entry> {
-    let meta = fs::symlink_metadata(path)?;
-    let hash = hash_file(path)?;
+    // Read metadata and contents through the same no-follow file handle so a
+    // path replacement cannot pair one file's size/mode with another's hash.
+    let file = open_regular_file_nofollow(path)?;
+    let meta = file.metadata()?;
+    let hash = hash_open_file(file)?;
     let mtime_secs = meta
         .modified()
         .unwrap_or(SystemTime::UNIX_EPOCH)
@@ -355,11 +358,9 @@ fn hash_file_entry(root: &Path, path: &Path) -> io::Result<Entry> {
 }
 
 pub fn hash_path(path: &Path) -> io::Result<Entry> {
-    let meta = fs::symlink_metadata(path)?;
-    if !meta.is_file() {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a regular file"));
-    }
-    let hash = hash_file(path)?;
+    let file = open_regular_file_nofollow(path)?;
+    let meta = file.metadata()?;
+    let hash = hash_open_file(file)?;
     let mtime_secs = meta
         .modified()
         .unwrap_or(SystemTime::UNIX_EPOCH)
@@ -808,11 +809,14 @@ fn open_regular_file_nofollow(path: &Path) -> io::Result<File> {
 }
 
 fn hash_file(path: &Path) -> io::Result<[u8; 32]> {
-    let mut f = open_regular_file_nofollow(path)?;
+    hash_open_file(open_regular_file_nofollow(path)?)
+}
+
+fn hash_open_file(mut file: File) -> io::Result<[u8; 32]> {
     let mut hasher = Sha256::new();
     let mut buf = [0u8; 8192];
     loop {
-        let n = f.read(&mut buf)?;
+        let n = file.read(&mut buf)?;
         if n == 0 {
             break;
         }
