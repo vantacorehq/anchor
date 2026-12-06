@@ -328,7 +328,7 @@ fn collect_files(
             .file_name()
             .map(|s| s.to_string_lossy().into_owned())
             .unwrap_or_default();
-        if ignores.matches(&rel) || ignores.matches(&name) {
+        if ignores.matches(&rel) {
             return Ok(());
         }
         let mut entries = Vec::new();
