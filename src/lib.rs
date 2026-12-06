@@ -1278,6 +1278,29 @@ mod tests {
     }
 
     #[test]
+    fn scan_prunes_path_scoped_ignored_directories_without_substring_collisions() {
+        let dir = std::env::temp_dir().join(format!(
+            "anchor-ignore-path-{}",
+            SystemTime::now()
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("nested/cache")).unwrap();
+        fs::create_dir_all(dir.join("mycache")).unwrap();
+        fs::write(dir.join("nested/cache/secret.bin"), b"ignored").unwrap();
+        fs::write(dir.join("mycache/keep.bin"), b"tracked").unwrap();
+
+        let mut ignores = IgnoreList::new();
+        ignores.add("nested/cache");
+        let baseline = scan(&dir, &ignores).unwrap();
+        assert!(!baseline.entries.contains_key("nested/cache/secret.bin"));
+        assert!(baseline.entries.contains_key("mycache/keep.bin"));
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn scan_diff_roundtrip() {
         let dir = std::env::temp_dir().join(format!(
             "anchor-test-{}",
