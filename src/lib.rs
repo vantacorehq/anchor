@@ -223,7 +223,14 @@ fn pattern_match(pat: &str, rel: &str, name: &str) -> bool {
     if let Some(pre) = pat.strip_suffix("/**") {
         return rel == pre || rel.starts_with(&format!("{}/", pre));
     }
-    rel == pat || name == pat || rel.contains(pat) || rel.ends_with(pat)
+    // A plain name matches a complete path component, never an arbitrary
+    // substring. Broad substring matching can silently exclude unrelated
+    // files (for example, "cache" also hiding "mycache-backup").
+    if pat.contains('/') {
+        rel == pat
+    } else {
+        rel == pat || name == pat || rel.split('/').any(|component| component == pat)
+    }
 }
 
 pub fn scan<P: AsRef<Path>>(root: P, ignores: &IgnoreList) -> io::Result<Baseline> {
@@ -1254,8 +1261,12 @@ mod tests {
         let mut ig = IgnoreList::new();
         ig.add("*.log");
         ig.add("tmp/");
+        ig.add("cache");
         assert!(ig.matches("app.log"));
         assert!(ig.matches("tmp/x"));
+        assert!(ig.matches("cache/file.bin"));
+        assert!(!ig.matches("mycache/file.bin"));
+        assert!(!ig.matches("folder/cache.txt"));
         assert!(!ig.matches("app.txt"));
         assert!(!ig.matches("notlog"));
         assert!(!ig.matches("archive.logx"));
