@@ -1263,13 +1263,14 @@ mod tests {
         ig.add("*.log");
         ig.add("tmp/");
         ig.add("cache");
-        ig.add("nested/cache");
         assert!(ig.matches("app.log"));
         assert!(ig.matches("tmp/x"));
         assert!(ig.matches("cache/file.bin"));
-        assert!(ig.matches("nested/cache/file.bin"));
-        assert!(!ig.matches("other/nested/cache/file.bin"));
         assert!(!ig.matches("mycache/file.bin"));
+        let mut path_scoped = IgnoreList::new();
+        path_scoped.add("nested/cache");
+        assert!(path_scoped.matches("nested/cache/file.bin"));
+        assert!(!path_scoped.matches("other/nested/cache/file.bin"));
         assert!(!ig.matches("folder/cache.txt"));
         assert!(!ig.matches("app.txt"));
         assert!(!ig.matches("notlog"));
