@@ -72,6 +72,20 @@ Defaults: `.git`, `.anchor`, `target`, `node_modules`, `.DS_Store`, `Cargo.lock`
 
 Put a `.anchorignore` in the monitored root (see `.anchorignore.example`).
 
+Supported patterns are deliberately small and deterministic:
+
+| Pattern | Meaning |
+|---------|---------|
+| `cache` | Any complete path component named `cache` |
+| `nested/cache` | That relative directory path and everything below it |
+| `cache/` or `cache/**` | A directory named `cache` and its descendants |
+| `*.log` | File or directory names ending in `.log` |
+| `*suffix` | Names ending in `suffix` |
+
+Plain names match whole components, not arbitrary substrings. This is not a
+full `.gitignore` parser: negation, character classes, and single-character
+wildcards are not supported.
+
 ## What it tracks
 
 - **SHA-256** of every regular file (FIPS 180-4, no OpenSSL)
