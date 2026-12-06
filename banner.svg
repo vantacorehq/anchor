@@ -1,17 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="200" viewBox="0 0 1200 200">
-  <defs>
-    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" style="stop-color:#0a0a0a"/>
-      <stop offset="100%" style="stop-color:#141414"/>
-    </linearGradient>
-    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" style="stop-color:#3d9eff"/>
-      <stop offset="100%" style="stop-color:#7ec8ff"/>
-    </linearGradient>
-  </defs>
-  <rect width="1200" height="200" fill="url(#bg)"/>
-  <text x="60" y="115" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="64" font-weight="700" fill="url(#accent)">anchor</text>
-  <text x="60" y="155" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18" fill="#888">file integrity · hash trees · tamper detection</text>
-  <circle cx="1080" cy="100" r="40" fill="none" stroke="#3d9eff" stroke-width="3" opacity="0.7"/>
-  <path d="M1080 70 L1080 100 L1100 120" fill="none" stroke="#7ec8ff" stroke-width="2.5" stroke-linecap="round" opacity="0.9"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320" role="img" aria-label="anchor — FILE INTEGRITY / HASH TREE VERIFICATION"><rect width="1200" height="320" fill="#080a0d"/><path d="M0 24H1200M0 296H1200" stroke="#242a30"/><path d="M0 0H6V320H0Z" fill="#8db8bd"/><path d="M56 54H1144" stroke="#8db8bd" stroke-opacity=".55"/><text x="58" y="88" fill="#8db8bd" font-family="monospace" font-size="13" letter-spacing="2.6">FILE INTEGRITY / HASH TREE VERIFICATION</text><text x="54" y="166" fill="#f1f0eb" font-family="monospace" font-size="62" font-weight="700">ANCHOR</text><text x="58" y="218" fill="#a8afb7" font-family="monospace" font-size="17">Stable file reads · tamper evidence · bounded manifests</text><path d="M58 252H670" stroke="#30373f"/><text x="58" y="278" fill="#68727c" font-family="monospace" font-size="11" letter-spacing="2">VANTACORE  /  SYSTEMS ENGINEERING</text><g fill="none" stroke="#8db8bd" stroke-width="2"><path d="M930 66V112M930 112L850 166M930 112L1010 166M850 166V224M1010 166V224"/><rect x="914" y="50" width="32" height="32"/><rect x="834" y="150" width="32" height="32"/><rect x="994" y="150" width="32" height="32"/><path d="M835 224h30m-15-15v30M995 224h30m-15-15v30"/></g></svg>
