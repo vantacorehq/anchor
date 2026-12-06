@@ -324,10 +324,6 @@ fn collect_files(
             .unwrap_or(current)
             .to_string_lossy()
             .replace('\\', "/");
-        let name = current
-            .file_name()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_default();
         if ignores.matches(&rel) {
             return Ok(());
         }
