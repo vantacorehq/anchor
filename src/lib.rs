@@ -227,7 +227,7 @@ fn pattern_match(pat: &str, rel: &str, name: &str) -> bool {
     // substring. Broad substring matching can silently exclude unrelated
     // files (for example, "cache" also hiding "mycache-backup").
     if pat.contains('/') {
-        rel == pat
+        rel == pat || rel.starts_with(&format!("{}/", pat))
     } else {
         rel == pat || name == pat || rel.split('/').any(|component| component == pat)
     }
@@ -319,11 +319,16 @@ fn collect_files(
         return Ok(());
     }
     if meta.is_dir() {
+        let rel = current
+            .strip_prefix(root)
+            .unwrap_or(current)
+            .to_string_lossy()
+            .replace('\\', "/");
         let name = current
             .file_name()
             .map(|s| s.to_string_lossy().into_owned())
             .unwrap_or_default();
-        if ignores.matches(&name) {
+        if ignores.matches(&rel) || ignores.matches(&name) {
             return Ok(());
         }
         let mut entries = Vec::new();
@@ -1262,9 +1267,12 @@ mod tests {
         ig.add("*.log");
         ig.add("tmp/");
         ig.add("cache");
+        ig.add("nested/cache");
         assert!(ig.matches("app.log"));
         assert!(ig.matches("tmp/x"));
         assert!(ig.matches("cache/file.bin"));
+        assert!(ig.matches("nested/cache/file.bin"));
+        assert!(!ig.matches("other/nested/cache/file.bin"));
         assert!(!ig.matches("mycache/file.bin"));
         assert!(!ig.matches("folder/cache.txt"));
         assert!(!ig.matches("app.txt"));
