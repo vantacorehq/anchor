@@ -1055,8 +1055,24 @@ mod tests {
 
 
     #[test]
-    fn baseline_v3_roundtrips_paths_with_spaces_and_newlines() {
-        let dir = std::env::temp_dir().join(format!("anchor-path-test-{}", now_secs()));
+    fn baseline_v3_roundtrips_paths_with_spaces() {
+        let dir = std::env::temp_dir().join(format!("anchor-space-path-test-{}", now_secs()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let unusual = dir.join("line break file.txt");
+        fs::write(&unusual, b"content").unwrap();
+        let baseline = scan(&dir, &IgnoreList::new()).unwrap();
+        let path = dir.join("baseline.anchor");
+        save_baseline(&baseline, &path).unwrap();
+        let loaded = load_baseline(&path).unwrap();
+        assert_eq!(loaded.entries, baseline.entries);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn baseline_v3_roundtrips_paths_with_newlines() {
+        let dir = std::env::temp_dir().join(format!("anchor-newline-path-test-{}", now_secs()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         let unusual = dir.join("line\nbreak file.txt");
