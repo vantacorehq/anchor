@@ -345,9 +345,14 @@ fn cmd_watch(args: &[String]) {
                     print!("[{}] {} {}", stamp(), change.kind.marker(), change.path);
                     if f.show_diff {
                         if let (Some(old), Some(new)) = (&change.old_hash, &change.new_hash) {
-                            print!("  {}→{}", &old[..12.min(old.len())], &new[..12.min(new.len())]);
+                            print!(
+                                "  {}→{}",
+                                &old[..12.min(old.len())],
+                                &new[..12.min(new.len())]
+                            );
                         }
-                        if let (Some(old_mode), Some(new_mode)) = (change.old_mode, change.new_mode) {
+                        if let (Some(old_mode), Some(new_mode)) = (change.old_mode, change.new_mode)
+                        {
                             if old_mode != new_mode {
                                 print!("  mode {:o}→{:o}", old_mode, new_mode);
                             }
@@ -530,8 +535,14 @@ mod cli_tests {
         let repeated = report_signature(&make_report("new-a"));
         let changed = report_signature(&make_report("new-b"));
 
-        assert_eq!(first, repeated, "persistent drift must keep one incident identity");
-        assert_ne!(first, changed, "a new file state must create a new incident");
+        assert_eq!(
+            first, repeated,
+            "persistent drift must keep one incident identity"
+        );
+        assert_ne!(
+            first, changed,
+            "a new file state must create a new incident"
+        );
         assert_ne!(first, report_signature(&Report::default()));
     }
 
@@ -559,4 +570,3 @@ mod cli_tests {
         assert!(parse_flags(&args(&["one", "two", "three"]), ".", "base").is_err());
     }
 }
-
