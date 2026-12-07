@@ -1265,8 +1265,8 @@ mod tests {
         symlink(&target, &link).unwrap();
 
         assert!(
-            hash_file(&link).is_err(),
-            "hashing must reject a symlink regardless of the platform-specific error kind"
+            open_regular_file_nofollow(&link).is_err(),
+            "opening must reject a symlink regardless of the platform-specific error kind"
         );
         fs::remove_dir_all(&dir).unwrap();
     }
