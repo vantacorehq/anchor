@@ -1,1 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320" role="img" aria-label="anchor — FILE INTEGRITY / HASH TREE VERIFICATION"><rect width="1200" height="320" fill="#080a0d"/><path d="M0 24H1200M0 296H1200" stroke="#242a30"/><path d="M0 0H6V320H0Z" fill="#8db8bd"/><path d="M56 54H1144" stroke="#8db8bd" stroke-opacity=".55"/><text x="58" y="88" fill="#8db8bd" font-family="monospace" font-size="13" letter-spacing="2.6">FILE INTEGRITY / HASH TREE VERIFICATION</text><text x="54" y="166" fill="#f1f0eb" font-family="monospace" font-size="62" font-weight="700">ANCHOR</text><text x="58" y="218" fill="#a8afb7" font-family="monospace" font-size="17">Stable file reads · tamper evidence · bounded manifests</text><path d="M58 252H670" stroke="#30373f"/><text x="58" y="278" fill="#68727c" font-family="monospace" font-size="11" letter-spacing="2">VANTACORE  /  SYSTEMS ENGINEERING</text><g fill="none" stroke="#8db8bd" stroke-width="2"><path d="M930 66V112M930 112L850 166M930 112L1010 166M850 166V224M1010 166V224"/><rect x="914" y="50" width="32" height="32"/><rect x="834" y="150" width="32" height="32"/><rect x="994" y="150" width="32" height="32"/><path d="M835 224h30m-15-15v30M995 224h30m-15-15v30"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="500" viewBox="0 0 1600 500" role="img" aria-labelledby="t d">
+<title id="t">ANCHOR — file integrity monitoring</title><desc id="d">A filesystem tree is reduced to SHA-256 fingerprints and compared with a trusted baseline to detect drift.</desc>
+<defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#081013"/><stop offset=".55" stop-color="#142126"/><stop offset="1" stop-color="#080c0f"/></linearGradient><linearGradient id="ice" x2="1"><stop stop-color="#4d7d82"/><stop offset=".5" stop-color="#c0dfd7"/><stop offset="1" stop-color="#5d9698"/></linearGradient><pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="#c0d8d4" stroke-opacity=".04"/></pattern></defs>
+<rect width="1600" height="500" fill="url(#bg)"/><rect width="1600" height="500" fill="url(#grid)"/><path d="M64 42H1536M64 458H1536" stroke="#547e80" stroke-opacity=".55"/>
+<g fill="#8db5b1" font-family="monospace" font-size="12" letter-spacing="3"><text x="78" y="78">VANTACORE SYSTEMS / INTEGRITY ENGINEERING</text><text x="1522" y="78" text-anchor="end">SHA-256 · BASELINE · DRIFT</text></g>
+<text x="76" y="220" fill="#eff4f0" font-family="Arial,sans-serif" font-size="100" font-weight="700" letter-spacing="-4">ANCHOR</text>
+<text x="82" y="270" fill="#aec4c0" font-family="monospace" font-size="16" letter-spacing="2">FILE STATE / CRYPTOGRAPHIC FINGERPRINTS / LIVE WATCH</text>
+<path d="M82 306H620" stroke="url(#ice)" stroke-width="2"/>
+<g fill="#7f9d98" font-family="monospace" font-size="10" letter-spacing="2"><text x="82" y="340">PARALLEL SCAN</text><text x="260" y="340">TRUSTED BASELINE</text><text x="470" y="340">CHANGE ALERT</text></g>
+<g transform="translate(800 102)">
+ <rect x="0" y="0" width="670" height="282" fill="#0c1518" stroke="#588386"/>
+ <g fill="#132328" stroke="#719a98"><rect x="24" y="36" width="136" height="54"/><rect x="24" y="112" width="136" height="54"/><rect x="24" y="188" width="136" height="54"/></g>
+ <g fill="#c6dcd5" font-family="monospace" font-size="11"><text x="42" y="68">/etc/</text><text x="42" y="144">/etc/ssh/</text><text x="42" y="220">sshd_config</text></g>
+ <path d="M160 63H220V139H250M160 139H250M160 215H220V139" fill="none" stroke="#6c9a94" stroke-width="2"/>
+ <rect x="250" y="52" width="164" height="174" fill="#101d20" stroke="#9abbb2"/>
+ <g fill="#d1e2da" font-family="monospace" font-size="11"><text x="270" y="84">SHA-256</text><text x="270" y="112">9a1f…c04e</text><text x="270" y="146">BASELINE</text><text x="270" y="174">MATCH / DRIFT</text></g>
+ <path d="M414 139H476" stroke="url(#ice)" stroke-width="3"/><path d="M466 131l12 8-12 8" fill="none" stroke="#c0dfd7" stroke-width="2"/>
+ <rect x="476" y="80" width="166" height="118" fill="#14201d" stroke="#83aaa0"/>
+ <path d="M500 114H618M500 140H600M500 166H582" stroke="#6d9188" stroke-width="3"/>
+ <text x="559" y="222" text-anchor="middle" fill="#92b6ad" font-family="monospace" font-size="10" letter-spacing="1">JSON / WEBHOOK</text>
+</g>
+<text x="82" y="426" fill="#6c8987" font-family="monospace" font-size="10" letter-spacing="2">NO FOLLOWED SYMLINKS  /  VERSIONED BASELINE  /  EXPLICIT TRUST RESET</text>
+</svg>
