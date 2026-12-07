@@ -536,7 +536,16 @@ pub fn save_baseline<P: AsRef<Path>>(baseline: &Baseline, path: P) -> io::Result
     let temporary = target.with_extension(format!("anchor-tmp-{}-{nonce}", std::process::id()));
 
     let result = (|| {
-        let mut file = OpenOptions::new().write(true).create_new(true).open(&temporary)?;
+        let mut options = OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            // The baseline is the trust anchor for integrity decisions.
+            // Keep newly created copies private regardless of the process umask.
+            options.mode(0o600);
+        }
+        let mut file = options.open(&temporary)?;
         writeln!(file, "ANCHOR3")?;
         writeln!(file, "{}", baseline.created_at)?;
         writeln!(file, "{}", baseline.entries.len())?;
@@ -1085,6 +1094,23 @@ mod tests {
 
         let leftovers = fs::read_dir(&dir).unwrap().count();
         assert_eq!(leftovers, 1, "temporary baseline file was left behind");
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn newly_created_baseline_is_owner_only() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = std::env::temp_dir().join(format!(
+            "anchor-baseline-mode-{}",
+            SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_nanos()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("baseline.anchor");
+        save_baseline(&Baseline { entries: BTreeMap::new(), created_at: 1 }, &path).unwrap();
+
+        assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
         fs::remove_dir_all(&dir).unwrap();
     }
 
