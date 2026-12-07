@@ -311,9 +311,10 @@ fn cmd_watch(args: &[String]) {
         eprintln!("press Ctrl+C to stop\n");
     }
 
-    // Alert only on state transitions. A persistent drift is one incident,
-    // not a new incident on every polling interval.
+    // Keep incident presentation and webhook delivery state separately:
+    // a failed delivery must be retried without repeating the console alert.
     let mut last_alert_signature: Option<String> = None;
+    let mut last_webhook_signature: Option<String> = None;
     loop {
         thread::sleep(Duration::from_millis(f.interval_ms));
         let live = match scan(&f.root, &ignores) {
@@ -325,38 +326,47 @@ fn cmd_watch(args: &[String]) {
         };
         let report = diff(&baseline, &live, &f.root, f.show_diff);
         if report.is_clean() {
-            if last_alert_signature.take().is_some() && !f.quiet && !f.json {
+            let recovered = last_alert_signature.take().is_some();
+            last_webhook_signature = None;
+            if recovered && !f.quiet && !f.json {
                 println!("[{}] RECOVERED — integrity matches baseline", stamp());
             }
             continue;
         }
 
         let signature = report_signature(&report);
-        if last_alert_signature.as_deref() == Some(signature.as_str()) {
-            continue;
-        }
-        last_alert_signature = Some(signature);
-
-        if f.json {
-            print!("{}", report.to_json(&f.root.display().to_string()));
-        } else {
-            for change in &report.changes {
-                print!("[{}] {} {}", stamp(), change.kind.marker(), change.path);
-                if f.show_diff {
-                    if let (Some(old), Some(new)) = (&change.old_hash, &change.new_hash) {
-                        print!("  {}→{}", &old[..12.min(old.len())], &new[..12.min(new.len())]);
-                    }
-                    if let (Some(old_mode), Some(new_mode)) = (change.old_mode, change.new_mode) {
-                        if old_mode != new_mode {
-                            print!("  mode {:o}→{:o}", old_mode, new_mode);
+        let is_new_incident = last_alert_signature.as_deref() != Some(signature.as_str());
+        if is_new_incident {
+            last_alert_signature = Some(signature.clone());
+            if f.json {
+                println!("{}", report.to_json(&f.root.display().to_string()));
+            } else {
+                for change in &report.changes {
+                    print!("[{}] {} {}", stamp(), change.kind.marker(), change.path);
+                    if f.show_diff {
+                        if let (Some(old), Some(new)) = (&change.old_hash, &change.new_hash) {
+                            print!("  {}→{}", &old[..12.min(old.len())], &new[..12.min(new.len())]);
+                        }
+                        if let (Some(old_mode), Some(new_mode)) = (change.old_mode, change.new_mode) {
+                            if old_mode != new_mode {
+                                print!("  mode {:o}→{:o}", old_mode, new_mode);
+                            }
                         }
                     }
+                    println!();
                 }
-                println!();
             }
         }
+
+        // Retry failed deliveries on subsequent scans, but never resend an
+        // incident after the webhook has acknowledged it successfully.
+        if f.webhook.is_some()
+            && last_webhook_signature.as_deref() != Some(signature.as_str())
+            && maybe_webhook(&report, &f)
+        {
+            last_webhook_signature = Some(signature);
+        }
         // The baseline is a trust anchor: watch mode never silently accepts drift.
-        maybe_webhook(&report, &f);
     }
 }
 
@@ -377,17 +387,23 @@ fn emit_report(report: &Report, f: &Flags) {
     }
 }
 
-fn maybe_webhook(report: &Report, f: &Flags) {
+fn maybe_webhook(report: &Report, f: &Flags) -> bool {
     if report.is_clean() {
-        return;
+        return false;
     }
     if let Some(ref url) = f.webhook {
         let body = webhook_payload(report, &f.root.display().to_string());
         if let Err(e) = post_webhook(url, &body) {
             eprintln!("webhook failed: {}", e);
-        } else if !f.quiet {
-            eprintln!("webhook sent → {}", url);
+            false
+        } else {
+            if !f.quiet {
+                eprintln!("webhook sent → {}", url);
+            }
+            true
         }
+    } else {
+        false
     }
 }
 
