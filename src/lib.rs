@@ -168,7 +168,13 @@ impl IgnoreList {
     pub fn from_defaults() -> Self {
         let mut i = Self::new();
         for p in [
-            ".git", ".anchor", "target", "node_modules", ".DS_Store", "Cargo.lock", "*.anchor",
+            ".git",
+            ".anchor",
+            "target",
+            "node_modules",
+            ".DS_Store",
+            "Cargo.lock",
+            "*.anchor",
         ] {
             i.add(p);
         }
@@ -206,7 +212,9 @@ impl IgnoreList {
             .file_name()
             .map(|s| s.to_string_lossy().into_owned())
             .unwrap_or_default();
-        self.patterns.iter().any(|pat| pattern_match(pat, rel, &name))
+        self.patterns
+            .iter()
+            .any(|pat| pattern_match(pat, rel, &name))
     }
 }
 
@@ -237,7 +245,10 @@ pub fn scan<P: AsRef<Path>>(root: P, ignores: &IgnoreList) -> io::Result<Baselin
     let root = root.as_ref();
     let root_meta = fs::symlink_metadata(root)?;
     if root_meta.file_type().is_symlink() || !root_meta.is_dir() {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "scan root must be a real directory"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "scan root must be a real directory",
+        ));
     }
     let mut paths: Vec<PathBuf> = Vec::new();
     collect_files(root, root, ignores, &mut paths)?;
@@ -279,7 +290,9 @@ pub fn scan<P: AsRef<Path>>(root: P, ignores: &IgnoreList) -> io::Result<Baselin
     if let Some((path, error)) = failures.first() {
         return Err(io::Error::other(format!(
             "scan aborted: {} file(s) could not be read; first failure at {}: {}",
-            failures.len(), path.display(), error
+            failures.len(),
+            path.display(),
+            error
         )));
     }
     let entries = match Arc::try_unwrap(results) {
@@ -445,7 +458,9 @@ pub fn diff(baseline: &Baseline, live: &Baseline, root: &Path, with_content_diff
 fn safe_relative_path(path: &Path) -> bool {
     !path.as_os_str().is_empty()
         && !path.is_absolute()
-        && path.components().all(|component| matches!(component, std::path::Component::Normal(_)))
+        && path
+            .components()
+            .all(|component| matches!(component, std::path::Component::Normal(_)))
 }
 
 fn content_diff_for(root: &Path, rel: &str) -> Option<String> {
@@ -476,7 +491,9 @@ fn content_diff_for(root: &Path, rel: &str) -> Option<String> {
 
 #[cfg(unix)]
 fn sync_parent_directory(target: &Path) -> io::Result<()> {
-    let parent = target.parent().filter(|directory| !directory.as_os_str().is_empty())
+    let parent = target
+        .parent()
+        .filter(|directory| !directory.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
     File::open(parent)?.sync_all()
 }
@@ -525,8 +542,15 @@ fn replace_file(temporary: &Path, target: &Path) -> io::Result<()> {
 }
 
 pub fn save_baseline<P: AsRef<Path>>(baseline: &Baseline, path: P) -> io::Result<()> {
-    if baseline.entries.keys().any(|path| !safe_relative_path(Path::new(path))) {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "baseline contains an unsafe relative path"));
+    if baseline
+        .entries
+        .keys()
+        .any(|path| !safe_relative_path(Path::new(path)))
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "baseline contains an unsafe relative path",
+        ));
     }
     let target = path.as_ref();
     let nonce = SystemTime::now()
@@ -606,31 +630,56 @@ pub fn load_baseline<P: AsRef<Path>>(path: P) -> io::Result<Baseline> {
         }
         let mut parts = line.splitn(if version == 1 { 4 } else { 5 }, ' ');
         let hash_hex = parts.next().ok_or_invalid("hash")?;
-        let size: u64 = parts.next().and_then(|value| value.parse().ok()).ok_or_invalid("size")?;
-        let mtime_secs: u64 = parts.next().and_then(|value| value.parse().ok()).ok_or_invalid("mtime")?;
+        let size: u64 = parts
+            .next()
+            .and_then(|value| value.parse().ok())
+            .ok_or_invalid("size")?;
+        let mtime_secs: u64 = parts
+            .next()
+            .and_then(|value| value.parse().ok())
+            .ok_or_invalid("mtime")?;
         let mode = if version == 1 {
             0
         } else {
-            parts.next().and_then(|value| value.parse().ok()).ok_or_invalid("mode")?
+            parts
+                .next()
+                .and_then(|value| value.parse().ok())
+                .ok_or_invalid("mode")?
         };
         let encoded_path = parts.next().ok_or_invalid("path")?;
         let path = if version == 3 {
-            String::from_utf8(parse_hex_bytes(encoded_path)?)
-                .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "baseline path is not UTF-8"))?
+            String::from_utf8(parse_hex_bytes(encoded_path)?).map_err(|_| {
+                io::Error::new(io::ErrorKind::InvalidData, "baseline path is not UTF-8")
+            })?
         } else {
             encoded_path.to_string()
         };
         if !safe_relative_path(Path::new(&path)) {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "unsafe path in baseline"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "unsafe path in baseline",
+            ));
         }
         let sha256 = parse_hex32(hash_hex)?;
-        let entry = Entry { path: path.clone(), size, mtime_secs, mode, sha256 };
+        let entry = Entry {
+            path: path.clone(),
+            size,
+            mtime_secs,
+            mode,
+            sha256,
+        };
         if entries.insert(path, entry).is_some() {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "duplicate path in baseline"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "duplicate path in baseline",
+            ));
         }
     }
     if entries.len() != expected_count {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "baseline entry count mismatch or duplicate path"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "baseline entry count mismatch or duplicate path",
+        ));
     }
     Ok(Baseline {
         entries,
@@ -680,7 +729,10 @@ fn connect_with_timeout(host: &str, port: u16) -> io::Result<TcpStream> {
 pub fn post_webhook(url: &str, json_body: &str) -> io::Result<()> {
     let (host, port, path, is_https) = parse_url(url)?;
     if is_https {
-        return Err(io::Error::new(io::ErrorKind::Unsupported, "HTTPS webhooks are not supported by the zero-dependency transport"));
+        return Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "HTTPS webhooks are not supported by the zero-dependency transport",
+        ));
     }
     let mut stream = connect_with_timeout(&host, port)?;
     stream.set_write_timeout(Some(std::time::Duration::from_secs(10)))?;
@@ -711,12 +763,16 @@ pub fn post_webhook(url: &str, json_body: &str) -> io::Result<()> {
         .next()
         .unwrap_or_default();
     let status_line = std::str::from_utf8(status_line.strip_suffix(b"\r").unwrap_or(status_line))
-        .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "invalid HTTP response status"))?;
+        .map_err(|_| {
+        io::Error::new(io::ErrorKind::InvalidData, "invalid HTTP response status")
+    })?;
     let status = status_line
         .split_whitespace()
         .nth(1)
         .and_then(|code| code.parse::<u16>().ok())
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "invalid HTTP response status"))?;
+        .ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidData, "invalid HTTP response status")
+        })?;
     if !(200..300).contains(&status) {
         return Err(io::Error::other(format!("webhook returned HTTP {status}")));
     }
@@ -762,7 +818,10 @@ fn parse_url(url: &str) -> io::Result<(String, u16, String, bool)> {
         || hostport.bytes().any(|byte| byte.is_ascii_whitespace())
         || path.bytes().any(|byte| byte <= 0x20 || byte == 0x7f)
     {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid webhook URL"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "invalid webhook URL",
+        ));
     }
     let default_port = if scheme == "https" { 443 } else { 80 };
     let (host, port) = if hostport.starts_with('[') {
@@ -774,10 +833,14 @@ fn parse_url(url: &str) -> io::Result<(String, u16, String, bool)> {
         let port = if suffix.is_empty() {
             default_port
         } else if let Some(raw_port) = suffix.strip_prefix(':') {
-            raw_port.parse::<u16>()
+            raw_port
+                .parse::<u16>()
                 .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "bad port"))?
         } else {
-            return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid host suffix"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid host suffix",
+            ));
         };
         (host.to_string(), port)
     } else {
@@ -788,7 +851,8 @@ fn parse_url(url: &str) -> io::Result<(String, u16, String, bool)> {
             ));
         }
         if let Some((host, raw_port)) = hostport.rsplit_once(':') {
-            let port = raw_port.parse::<u16>()
+            let port = raw_port
+                .parse::<u16>()
                 .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "bad port"))?;
             (host.to_string(), port)
         } else {
@@ -796,10 +860,16 @@ fn parse_url(url: &str) -> io::Result<(String, u16, String, bool)> {
         }
     };
     if host.is_empty() {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "webhook host is empty"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "webhook host is empty",
+        ));
     }
     if port == 0 {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "port must be non-zero"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "port must be non-zero",
+        ));
     }
     Ok((host, port, path.to_string(), scheme == "https"))
 }
@@ -829,9 +899,25 @@ fn open_regular_file_nofollow(path: &Path) -> io::Result<File> {
         use std::os::unix::fs::OpenOptionsExt;
         #[cfg(any(target_os = "linux", target_os = "android"))]
         const NOFOLLOW: i32 = 0x20000;
-        #[cfg(any(target_os = "macos", target_os = "ios", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly"))]
+        #[cfg(any(
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "freebsd",
+            target_os = "openbsd",
+            target_os = "netbsd",
+            target_os = "dragonfly"
+        ))]
         const NOFOLLOW: i32 = 0x100;
-        #[cfg(not(any(target_os = "linux", target_os = "android", target_os = "macos", target_os = "ios", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly")))]
+        #[cfg(not(any(
+            target_os = "linux",
+            target_os = "android",
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "freebsd",
+            target_os = "openbsd",
+            target_os = "netbsd",
+            target_os = "dragonfly"
+        )))]
         const NOFOLLOW: i32 = 0;
         options.custom_flags(NOFOLLOW);
     }
@@ -852,7 +938,6 @@ fn open_regular_file_nofollow(path: &Path) -> io::Result<File> {
     }
     Ok(file)
 }
-
 
 fn hash_open_file(mut file: File) -> io::Result<[u8; 32]> {
     let mut hasher = Sha256::new();
@@ -902,12 +987,18 @@ fn parse_hex32(s: &str) -> io::Result<[u8; 32]> {
 
 fn parse_hex_bytes(input: &str) -> io::Result<Vec<u8>> {
     if !input.len().is_multiple_of(2) || !input.is_ascii() {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "invalid path hex"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "invalid path hex",
+        ));
     }
     let mut output = Vec::with_capacity(input.len() / 2);
     let (pairs, remainder) = input.as_bytes().as_chunks::<2>();
     if !remainder.is_empty() {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "invalid path hex"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "invalid path hex",
+        ));
     }
     for pair in pairs {
         let high = hex_val(pair[0])?;
@@ -937,8 +1028,8 @@ impl Sha256 {
     fn new() -> Self {
         Self {
             state: [
-                0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c,
-                0x1f83d9ab, 0x5be0cd19,
+                0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+                0x5be0cd19,
             ],
             buffer: [0; 64],
             buffer_len: 0,
@@ -1053,7 +1144,6 @@ impl Sha256 {
 mod tests {
     use super::*;
 
-
     #[test]
     fn baseline_v3_roundtrips_paths_with_spaces() {
         let dir = std::env::temp_dir().join(format!("anchor-space-path-test-{}", now_secs()));
@@ -1089,7 +1179,10 @@ mod tests {
     fn saving_over_existing_baseline_replaces_it_without_losing_the_file() {
         let dir = std::env::temp_dir().join(format!(
             "anchor-overwrite-test-{}",
-            SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_nanos()
+            SystemTime::now()
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
         ));
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("baseline.anchor");
@@ -1116,48 +1209,71 @@ mod tests {
 
         let dir = std::env::temp_dir().join(format!(
             "anchor-baseline-mode-{}",
-            SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_nanos()
+            SystemTime::now()
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
         ));
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("baseline.anchor");
-        save_baseline(&Baseline { entries: BTreeMap::new(), created_at: 1 }, &path).unwrap();
+        save_baseline(
+            &Baseline {
+                entries: BTreeMap::new(),
+                created_at: 1,
+            },
+            &path,
+        )
+        .unwrap();
 
-        assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(
+            fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
         fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
     fn baseline_rejects_unsafe_paths_and_count_mismatches() {
         let baseline = Baseline {
-            entries: [("../outside".to_string(), Entry {
-                path: "../outside".into(),
-                size: 0,
-                mtime_secs: 0,
-                mode: 0,
-                sha256: [0; 32],
-            })].into_iter().collect(),
+            entries: [(
+                "../outside".to_string(),
+                Entry {
+                    path: "../outside".into(),
+                    size: 0,
+                    mtime_secs: 0,
+                    mode: 0,
+                    sha256: [0; 32],
+                },
+            )]
+            .into_iter()
+            .collect(),
             created_at: 1,
         };
-        let path = std::env::temp_dir().join(format!("anchor-invalid-{}.baseline", std::process::id()));
-        assert_eq!(save_baseline(&baseline, &path).unwrap_err().kind(), io::ErrorKind::InvalidInput);
+        let path =
+            std::env::temp_dir().join(format!("anchor-invalid-{}.baseline", std::process::id()));
+        assert_eq!(
+            save_baseline(&baseline, &path).unwrap_err().kind(),
+            io::ErrorKind::InvalidInput
+        );
         fs::write(&path, "ANCHOR3\n1\n2\n").unwrap();
-        assert_eq!(load_baseline(&path).unwrap_err().kind(), io::ErrorKind::InvalidData);
+        assert_eq!(
+            load_baseline(&path).unwrap_err().kind(),
+            io::ErrorKind::InvalidData
+        );
         let _ = fs::remove_file(path);
     }
 
-
     #[test]
     fn json_string_escapes_all_json_control_characters() {
-        assert_eq!(
-            json_str("a\nb\r\t\"\\\0"),
-            r#""a\nb\r\t\"\\\u0000""#
-        );
+        assert_eq!(json_str("a\nb\r\t\"\\\0"), r#""a\nb\r\t\"\\\u0000""#);
     }
 
     #[test]
     fn webhook_transport_rejects_https_instead_of_sending_plaintext() {
         assert_eq!(
-            post_webhook("https://example.com/hook", "{}").unwrap_err().kind(),
+            post_webhook("https://example.com/hook", "{}")
+                .unwrap_err()
+                .kind(),
             io::ErrorKind::Unsupported
         );
     }
@@ -1195,7 +1311,9 @@ mod tests {
                 request.push_str(&line);
             }
             socket
-                .write_all(b"HTTP/1.1 204 No Content\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                .write_all(
+                    b"HTTP/1.1 204 No Content\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                )
                 .unwrap();
             request
         });
@@ -1309,10 +1427,8 @@ mod tests {
 
     #[test]
     fn try_for_root_reports_invalid_ignore_file_encoding() {
-        let dir = std::env::temp_dir().join(format!(
-            "anchor-ignore-invalid-{}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("anchor-ignore-invalid-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join(".anchorignore"), [0xff, 0xfe]).unwrap();
