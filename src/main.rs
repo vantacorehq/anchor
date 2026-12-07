@@ -494,6 +494,32 @@ mod cli_tests {
     }
 
     #[test]
+    fn watch_incident_signature_changes_only_when_drift_changes() {
+        use anchor::{Change, ChangeKind};
+
+        let make_report = |new_hash: &str| Report {
+            changes: vec![Change {
+                path: "config.toml".into(),
+                kind: ChangeKind::Modified,
+                content_diff: None,
+                old_hash: Some("old".into()),
+                new_hash: Some(new_hash.into()),
+                old_mode: Some(0o644),
+                new_mode: Some(0o644),
+            }],
+            unchanged: 3,
+        };
+
+        let first = report_signature(&make_report("new-a"));
+        let repeated = report_signature(&make_report("new-a"));
+        let changed = report_signature(&make_report("new-b"));
+
+        assert_eq!(first, repeated, "persistent drift must keep one incident identity");
+        assert_ne!(first, changed, "a new file state must create a new incident");
+        assert_ne!(first, report_signature(&Report::default()));
+    }
+
+    #[test]
     fn parser_rejects_missing_option_values() {
         assert!(parse_flags(&args(&["--webhook"]), ".", "base").is_err());
         assert!(parse_flags(&args(&["--ignore"]), ".", "base").is_err());
