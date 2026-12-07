@@ -1,111 +1,93 @@
 <p align="center">
-  <img src="banner.svg" alt="anchor" width="100%">
+  <img src="banner.svg" alt="ANCHOR — file integrity monitoring" width="100%">
 </p>
 
-<p align="center">
-  <b>File integrity monitor</b> — baseline · live watch · webhooks · JSON<br>
-  SHA-256 in-tree · parallel scan · zero dependencies
-</p>
+# ANCHOR
 
-<p align="center">
-  <img src="https://img.shields.io/badge/rust-stable-orange?style=flat-square" alt="rust">
-  <img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="license">
-  <img src="https://img.shields.io/badge/deps-zero-brightgreen?style=flat-square" alt="deps">
-</p>
+**A file-integrity monitor with a versioned SHA-256 baseline, parallel scanning, and live drift detection.**
 
----
+ANCHOR records a trusted filesystem state and compares later scans against it. It can produce human-readable or JSON reports, run as a polling watcher, and send change notifications to a webhook.
 
-## Why
+## Workflow
 
-Servers, containers, release trees, compliance packs — someone always asks *did this change?*  
-**anchor** freezes a SHA-256 baseline and can sit as a daemon that prints (or webhooks) the moment anything moves.
+```text
+anchor init <root>       create trusted baseline
+        │
+        ▼
+anchor check <root>      scan and compare
+        │
+        ├── clean ───────► exit 0
+        ├── drift ───────► exit 1
+        └── error ───────► exit 2
+
+anchor watch <root>      repeat scan and report changes
+```
 
 ## Install
 
 ```sh
 cargo install --path .
 # or
-cargo build --release && ./target/release/anchor --help
+cargo build --release
+./target/release/anchor --help
 ```
 
 ## Commands
 
 ```sh
-# Freeze a tree
 anchor init /etc
-
-# One-shot audit
 anchor check /etc --diff
-
-# Compact summary (CI-friendly)
 anchor status /etc
-
-# Machine-readable
 anchor check /etc --json
-
-# Live daemon
 anchor watch /etc --diff --interval 500
-
-# Discord / generic webhook
 anchor watch /etc --webhook http://127.0.0.1:9000/hook
-
-# Extra ignores (also reads `.anchorignore`)
 anchor check /var/www --ignore '*.log' --ignore 'cache/'
 ```
 
-### Flags
+Exit codes: 0 = clean, 1 = drift detected, 2 = operational error.
 
-| Flag | Effect |
-|------|--------|
-| `--diff` | Hash / mode / content hints |
-| `--json` | Structured report on stdout |
-| `--quiet` / `-q` | Less stderr |
-| `--ignore <pat>` | Extra ignore (repeatable) |
-| `--webhook <url>` | POST JSON alert on drift over plain HTTP |
-| `--interval <ms>` | Watch poll interval (default 1000) |
+## What is measured
 
-Exit codes: `0` clean · `1` drift · `2` error.
+For each regular file, ANCHOR records:
+
+- SHA-256 content digest (FIPS 180-4 implementation in-tree).
+- File size and modification time.
+- Unix mode bits where available.
+
+Scanning is parallel across available CPUs. Symlinks are not followed. The versioned text baseline format is `ANCHOR3`; paths are hex-encoded so spaces and newlines round-trip safely. `ANCHOR1` and `ANCHOR2` remain readable.
 
 ## Ignore rules
 
-Defaults: `.git`, `.anchor`, `target`, `node_modules`, `.DS_Store`, `Cargo.lock`, `*.anchor`.
+Built-in exclusions include `.git`, `.anchor`, `target`, `node_modules`, `.DS_Store`, `Cargo.lock`, and `*.anchor`. A monitored root can provide a `.anchorignore` file; see [`.anchorignore.example`](.anchorignore.example).
 
-Put a `.anchorignore` in the monitored root (see `.anchorignore.example`).
+Supported patterns are intentionally deterministic:
 
-Supported patterns are deliberately small and deterministic:
+| Pattern | Behavior |
+|---|---|
+| `cache` | Any complete path component named cache |
+| `nested/cache` | That relative directory and its descendants |
+| `cache/` or `cache/**` | Directory named cache and descendants |
+| `*.log` | Names ending in .log |
+| `*suffix` | Names ending in suffix |
 
-| Pattern | Meaning |
-|---------|---------|
-| `cache` | Any complete path component named `cache` |
-| `nested/cache` | That relative directory path and everything below it |
-| `cache/` or `cache/**` | A directory named `cache` and its descendants |
-| `*.log` | File or directory names ending in `.log` |
-| `*suffix` | Names ending in `suffix` |
+This is not a full `.gitignore` parser. Negation, character classes, and single-character wildcards are not supported.
 
-Plain names match whole components, not arbitrary substrings. This is not a
-full `.gitignore` parser: negation, character classes, and single-character
-wildcards are not supported.
+## Watch and notifications
 
-## What it tracks
+Watch mode never changes the trusted baseline automatically. Review detected drift, then explicitly run `anchor init` only when the new state is intended to become trusted.
 
-- **SHA-256** of every regular file (FIPS 180-4, no OpenSSL)
-- **Size**, **mtime**, **Unix mode** bits
-- Symlinks are **not** followed
-- Hashing is **parallel** across available CPUs
+Webhook delivery currently supports plain HTTP only. HTTPS URLs are rejected rather than sent without TLS; use a trusted local relay when encrypted delivery is required.
 
-Webhook transport currently supports plain HTTP only. HTTPS URLs are rejected rather than sent without TLS; use a local trusted relay if encrypted delivery is required.
+## Verification
 
-## Baseline format
+`.github/workflows/ci.yml` runs formatting, Clippy, and tests on Ubuntu, Windows, and macOS, and publishes release binaries as workflow artifacts.
 
-Versioned text format `ANCHOR3`; paths are hex-encoded so spaces and newlines round-trip safely. `ANCHOR1` and `ANCHOR2` remain readable.
-
-## CI
-
-`.github/workflows/ci.yml` — fmt, clippy, test on Ubuntu / Windows / macOS, release binaries as artifacts.
+```sh
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+```
 
 ## License
 
-MIT · Copyright 2026 vantacorehq
-
-
-Watch mode never updates the trusted baseline automatically. Review detected changes and explicitly run `anchor init` only when you intend to accept a new baseline.
+MIT. Copyright 2026 vantacorehq.
