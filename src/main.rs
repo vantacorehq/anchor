@@ -311,6 +311,9 @@ fn cmd_watch(args: &[String]) {
         eprintln!("press Ctrl+C to stop\n");
     }
 
+    // Alert only on state transitions. A persistent drift is one incident,
+    // not a new incident on every polling interval.
+    let mut last_alert_signature: Option<String> = None;
     loop {
         thread::sleep(Duration::from_millis(f.interval_ms));
         let live = match scan(&f.root, &ignores) {
@@ -322,8 +325,18 @@ fn cmd_watch(args: &[String]) {
         };
         let report = diff(&baseline, &live, &f.root, f.show_diff);
         if report.is_clean() {
+            if last_alert_signature.take().is_some() && !f.quiet && !f.json {
+                println!("[{}] RECOVERED — integrity matches baseline", stamp());
+            }
             continue;
         }
+
+        let signature = report_signature(&report);
+        if last_alert_signature.as_deref() == Some(signature.as_str()) {
+            continue;
+        }
+        last_alert_signature = Some(signature);
+
         if f.json {
             print!("{}", report.to_json(&f.root.display().to_string()));
         } else {
@@ -342,8 +355,7 @@ fn cmd_watch(args: &[String]) {
                 println!();
             }
         }
-        // The baseline is a trust anchor. Watch mode reports drift but never
-        // silently blesses modified files by replacing the baseline.
+        // The baseline is a trust anchor: watch mode never silently accepts drift.
         maybe_webhook(&report, &f);
     }
 }
@@ -377,6 +389,27 @@ fn maybe_webhook(report: &Report, f: &Flags) {
             eprintln!("webhook sent → {}", url);
         }
     }
+}
+
+// Stable incident identity: repeated scans of the same drift do not
+// generate duplicate webhook deliveries. Any changed path, kind, hash, or
+// permission mode creates a new incident state.
+fn report_signature(report: &Report) -> String {
+    let mut signature = String::new();
+    for change in &report.changes {
+        use std::fmt::Write as _;
+        let _ = writeln!(
+            signature,
+            "{:?}\0{}\0{}\0{}\0{:?}\0{:?}",
+            change.kind,
+            change.path,
+            change.old_hash.as_deref().unwrap_or(""),
+            change.new_hash.as_deref().unwrap_or(""),
+            change.old_mode,
+            change.new_mode
+        );
+    }
+    signature
 }
 
 fn stamp() -> String {
