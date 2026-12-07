@@ -640,12 +640,40 @@ impl<T> OkOrInvalid<T> for Option<T> {
     }
 }
 
+fn connect_with_timeout(host: &str, port: u16) -> io::Result<TcpStream> {
+    use std::net::ToSocketAddrs;
+
+    const CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+    let unbracketed = host
+        .strip_prefix('[')
+        .and_then(|value| value.strip_suffix(']'))
+        .unwrap_or(host);
+    let addresses: Vec<_> = (unbracketed, port).to_socket_addrs()?.collect();
+    if addresses.is_empty() {
+        return Err(io::Error::new(
+            io::ErrorKind::AddrNotAvailable,
+            "webhook host resolved to no addresses",
+        ));
+    }
+
+    let mut last_error = None;
+    for address in addresses {
+        match TcpStream::connect_timeout(&address, CONNECT_TIMEOUT) {
+            Ok(stream) => return Ok(stream),
+            Err(error) => last_error = Some(error),
+        }
+    }
+    Err(last_error.unwrap_or_else(|| {
+        io::Error::new(io::ErrorKind::AddrNotAvailable, "webhook connection failed")
+    }))
+}
+
 pub fn post_webhook(url: &str, json_body: &str) -> io::Result<()> {
     let (host, port, path, is_https) = parse_url(url)?;
     if is_https {
         return Err(io::Error::new(io::ErrorKind::Unsupported, "HTTPS webhooks are not supported by the zero-dependency transport"));
     }
-    let mut stream = TcpStream::connect(format!("{}:{}", host, port))?;
+    let mut stream = connect_with_timeout(&host, port)?;
     stream.set_write_timeout(Some(std::time::Duration::from_secs(10)))?;
     stream.set_read_timeout(Some(std::time::Duration::from_secs(10)))?;
     let host_header = if (is_https && port != 443) || (!is_https && port != 80) {
