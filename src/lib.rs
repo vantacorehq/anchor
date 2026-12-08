@@ -1287,7 +1287,10 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
-    #[cfg(unix)]
+    // Linux filesystems permit arbitrary non-NUL filename bytes. macOS
+    // filesystems commonly normalize/reject invalid UTF-8 at creation time,
+    // so this filesystem-specific regression belongs on Linux.
+    #[cfg(target_os = "linux")]
     #[test]
     fn scan_rejects_non_utf8_paths_instead_of_colliding_lossy_names() {
         use std::os::unix::ffi::OsStrExt;
