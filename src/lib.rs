@@ -484,7 +484,9 @@ fn content_diff_for(root: &Path, rel: &str) -> Option<String> {
     // Bound the read as well as the metadata check: a file can grow between
     // stat and read, and content diffs must never allocate an unbounded buffer.
     let mut data = Vec::new();
-    file.take(MAX_CONTENT_DIFF + 1).read_to_end(&mut data).ok()?;
+    file.take(MAX_CONTENT_DIFF + 1)
+        .read_to_end(&mut data)
+        .ok()?;
     if data.len() as u64 > MAX_CONTENT_DIFF {
         return Some("(file too large for content diff)".into());
     }
