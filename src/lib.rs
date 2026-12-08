@@ -1301,7 +1301,7 @@ mod tests {
                 .as_nanos()
         ));
         fs::create_dir_all(&dir).unwrap();
-        let invalid_name = std::ffi::OsStr::from_bytes(b"bad-\\xff-name");
+        let invalid_name = std::ffi::OsStr::from_bytes(b"bad-\xff-name");
         fs::write(dir.join(invalid_name), b"content").unwrap();
 
         let error = scan(&dir, &IgnoreList::new()).unwrap_err();
