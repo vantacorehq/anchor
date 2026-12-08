@@ -355,7 +355,8 @@ fn collect_files(
 fn hash_file_entry(root: &Path, path: &Path) -> io::Result<Entry> {
     // Read metadata and contents through the same no-follow file handle so a
     // path replacement cannot pair one file's size/mode with another's hash.
-    let file = open_regular_file_nofollow(path)?;
+    let relative = path.strip_prefix(root).unwrap_or(path);
+    let file = open_relative_file_nofollow(root, relative)?;
     let meta = file.metadata()?;
     let hash = hash_open_file(file)?;
     let mtime_secs = meta
@@ -468,16 +469,8 @@ fn content_diff_for(root: &Path, rel: &str) -> Option<String> {
     if !safe_relative_path(relative) {
         return None;
     }
-    let root = fs::canonicalize(root).ok()?;
-    let parent = relative.parent().unwrap_or_else(|| Path::new(""));
-    let parent = fs::canonicalize(root.join(parent)).ok()?;
-    if !parent.starts_with(&root) {
-        return None;
-    }
-    let name = relative.file_name()?;
-    let path = parent.join(name);
     const MAX_CONTENT_DIFF: u64 = 256 * 1024;
-    let file = open_regular_file_nofollow(&path).ok()?;
+    let file = open_relative_file_nofollow(root, relative).ok()?;
     if file.metadata().ok()?.len() > MAX_CONTENT_DIFF {
         return Some("(file too large for content diff)".into());
     }
@@ -898,6 +891,93 @@ fn file_mode(meta: &fs::Metadata) -> u32 {
         let _ = meta;
         0
     }
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+unsafe extern "C" {
+    fn openat(
+        dirfd: std::os::raw::c_int,
+        pathname: *const std::os::raw::c_char,
+        flags: std::os::raw::c_int,
+        ...
+    ) -> std::os::raw::c_int;
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn open_relative_file_nofollow(root: &Path, relative: &Path) -> io::Result<File> {
+    use std::ffi::CString;
+    use std::os::fd::{AsRawFd, FromRawFd};
+    use std::os::unix::ffi::OsStrExt;
+
+    #[cfg(target_os = "linux")]
+    const O_DIRECTORY: i32 = 0x10000;
+    #[cfg(target_os = "macos")]
+    const O_DIRECTORY: i32 = 0x100000;
+    #[cfg(target_os = "linux")]
+    const O_NOFOLLOW: i32 = 0x20000;
+    #[cfg(target_os = "macos")]
+    const O_NOFOLLOW: i32 = 0x100;
+    #[cfg(target_os = "linux")]
+    const O_CLOEXEC: i32 = 0x80000;
+    #[cfg(target_os = "macos")]
+    const O_CLOEXEC: i32 = 0x1000000;
+
+    fn at(parent: &File, name: &std::ffi::OsStr, flags: i32) -> io::Result<File> {
+        let name = CString::new(name.as_bytes()).map_err(|_| {
+            io::Error::new(io::ErrorKind::InvalidInput, "path component contains NUL")
+        })?;
+        let fd = unsafe { openat(parent.as_raw_fd(), name.as_ptr(), flags) };
+        if fd < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(unsafe { File::from_raw_fd(fd) })
+    }
+
+    if !safe_relative_path(relative) {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "unsafe relative path"));
+    }
+    let canonical_root = fs::canonicalize(root)?;
+    let mut directory = File::open("/")?;
+    for component in canonical_root.components().skip(1) {
+        let std::path::Component::Normal(name) = component else {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid root path"));
+        };
+        directory = at(&directory, name, O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)?;
+    }
+
+    let mut components = relative.components().peekable();
+    while let Some(component) = components.next() {
+        let std::path::Component::Normal(name) = component else {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "unsafe relative path"));
+        };
+        if components.peek().is_some() {
+            directory = at(&directory, name, O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)?;
+        } else {
+            let file = at(&directory, name, O_NOFOLLOW | O_CLOEXEC)?;
+            if !file.metadata()?.is_file() {
+                return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a regular file"));
+            }
+            return Ok(file);
+        }
+    }
+    Err(io::Error::new(io::ErrorKind::InvalidInput, "empty relative path"))
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+fn open_relative_file_nofollow(root: &Path, relative: &Path) -> io::Result<File> {
+    if !safe_relative_path(relative) {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "unsafe relative path"));
+    }
+    let root = fs::canonicalize(root)?;
+    let parent = relative.parent().unwrap_or_else(|| Path::new(""));
+    let parent = fs::canonicalize(root.join(parent))?;
+    if !parent.starts_with(&root) {
+        return Err(io::Error::new(io::ErrorKind::PermissionDenied, "path escapes scan root"));
+    }
+    let path = parent.join(relative.file_name().ok_or_else(|| {
+        io::Error::new(io::ErrorKind::InvalidInput, "empty relative path")
+    })?);
+    open_regular_file_nofollow(&path)
 }
 
 fn open_regular_file_nofollow(path: &Path) -> io::Result<File> {
