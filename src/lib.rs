@@ -469,10 +469,13 @@ fn content_diff_for(root: &Path, rel: &str) -> Option<String> {
         return None;
     }
     let root = fs::canonicalize(root).ok()?;
-    let path = fs::canonicalize(root.join(relative)).ok()?;
-    if !path.starts_with(&root) {
+    let parent = relative.parent().unwrap_or_else(|| Path::new(""));
+    let parent = fs::canonicalize(root.join(parent)).ok()?;
+    if !parent.starts_with(&root) {
         return None;
     }
+    let name = relative.file_name()?;
+    let path = parent.join(name);
     const MAX_CONTENT_DIFF: u64 = 256 * 1024;
     let file = open_regular_file_nofollow(&path).ok()?;
     if file.metadata().ok()?.len() > MAX_CONTENT_DIFF {
