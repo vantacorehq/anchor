@@ -959,9 +959,9 @@ fn open_relative_file_nofollow(root: &Path, relative: &Path) -> io::Result<File>
     while let Some(component) = components.next() {
         let std::path::Component::Normal(name) = component else {
             return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "unsafe relative path",
-        ));
+                io::ErrorKind::InvalidInput,
+                "unsafe relative path",
+            ));
         };
         if components.peek().is_some() {
             directory = at(&directory, name, O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)?;
@@ -985,7 +985,10 @@ fn open_relative_file_nofollow(root: &Path, relative: &Path) -> io::Result<File>
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
 fn open_relative_file_nofollow(root: &Path, relative: &Path) -> io::Result<File> {
     if !safe_relative_path(relative) {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "unsafe relative path"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "unsafe relative path",
+        ));
     }
     let root = fs::canonicalize(root)?;
     let parent = relative.parent().unwrap_or_else(|| Path::new(""));
