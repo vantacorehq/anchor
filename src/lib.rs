@@ -938,13 +938,19 @@ fn open_relative_file_nofollow(root: &Path, relative: &Path) -> io::Result<File>
     }
 
     if !safe_relative_path(relative) {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "unsafe relative path"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "unsafe relative path",
+        ));
     }
     let canonical_root = fs::canonicalize(root)?;
     let mut directory = File::open("/")?;
     for component in canonical_root.components().skip(1) {
         let std::path::Component::Normal(name) = component else {
-            return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid root path"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid root path",
+            ));
         };
         directory = at(&directory, name, O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)?;
     }
@@ -952,19 +958,28 @@ fn open_relative_file_nofollow(root: &Path, relative: &Path) -> io::Result<File>
     let mut components = relative.components().peekable();
     while let Some(component) = components.next() {
         let std::path::Component::Normal(name) = component else {
-            return Err(io::Error::new(io::ErrorKind::InvalidInput, "unsafe relative path"));
+            return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "unsafe relative path",
+        ));
         };
         if components.peek().is_some() {
             directory = at(&directory, name, O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)?;
         } else {
             let file = at(&directory, name, O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)?;
             if !file.metadata()?.is_file() {
-                return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a regular file"));
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "not a regular file",
+                ));
             }
             return Ok(file);
         }
     }
-    Err(io::Error::new(io::ErrorKind::InvalidInput, "empty relative path"))
+    Err(io::Error::new(
+        io::ErrorKind::InvalidInput,
+        "empty relative path",
+    ))
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
@@ -976,11 +991,16 @@ fn open_relative_file_nofollow(root: &Path, relative: &Path) -> io::Result<File>
     let parent = relative.parent().unwrap_or_else(|| Path::new(""));
     let parent = fs::canonicalize(root.join(parent))?;
     if !parent.starts_with(&root) {
-        return Err(io::Error::new(io::ErrorKind::PermissionDenied, "path escapes scan root"));
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "path escapes scan root",
+        ));
     }
-    let path = parent.join(relative.file_name().ok_or_else(|| {
-        io::Error::new(io::ErrorKind::InvalidInput, "empty relative path")
-    })?);
+    let path = parent.join(
+        relative
+            .file_name()
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "empty relative path"))?,
+    );
     open_regular_file_nofollow(&path)
 }
 
