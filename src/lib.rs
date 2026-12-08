@@ -310,7 +310,7 @@ fn relative_path_string(root: &Path, current: &Path) -> io::Result<String> {
         .strip_prefix(root)
         .unwrap_or(current)
         .to_str()
-        .map(|path| path.replace('\\\\', "/"))
+        .map(|path| path.replace('\\', "/"))
         .ok_or_else(|| {
             io::Error::new(
                 io::ErrorKind::InvalidData,
