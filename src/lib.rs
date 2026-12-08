@@ -921,6 +921,10 @@ fn open_relative_file_nofollow(root: &Path, relative: &Path) -> io::Result<File>
     const O_CLOEXEC: i32 = 0x80000;
     #[cfg(target_os = "macos")]
     const O_CLOEXEC: i32 = 0x1000000;
+    #[cfg(target_os = "linux")]
+    const O_NONBLOCK: i32 = 0x800;
+    #[cfg(target_os = "macos")]
+    const O_NONBLOCK: i32 = 0x4;
 
     fn at(parent: &File, name: &std::ffi::OsStr, flags: i32) -> io::Result<File> {
         let name = CString::new(name.as_bytes()).map_err(|_| {
@@ -953,7 +957,7 @@ fn open_relative_file_nofollow(root: &Path, relative: &Path) -> io::Result<File>
         if components.peek().is_some() {
             directory = at(&directory, name, O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)?;
         } else {
-            let file = at(&directory, name, O_NOFOLLOW | O_CLOEXEC)?;
+            let file = at(&directory, name, O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)?;
             if !file.metadata()?.is_file() {
                 return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a regular file"));
             }
@@ -992,6 +996,12 @@ fn open_regular_file_nofollow(path: &Path) -> io::Result<File> {
         use std::os::unix::fs::OpenOptionsExt;
         #[cfg(any(target_os = "linux", target_os = "android"))]
         const NOFOLLOW: i32 = 0x20000;
+        #[cfg(target_os = "linux")]
+        const NONBLOCK: i32 = 0x800;
+        #[cfg(target_os = "macos")]
+        const NONBLOCK: i32 = 0x4;
+        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+        const NONBLOCK: i32 = 0;
         #[cfg(any(
             target_os = "macos",
             target_os = "ios",
@@ -1012,7 +1022,7 @@ fn open_regular_file_nofollow(path: &Path) -> io::Result<File> {
             target_os = "dragonfly"
         )))]
         const NOFOLLOW: i32 = 0;
-        options.custom_flags(NOFOLLOW);
+        options.custom_flags(NOFOLLOW | NONBLOCK);
     }
     #[cfg(windows)]
     {
