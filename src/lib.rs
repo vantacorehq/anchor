@@ -473,8 +473,16 @@ fn content_diff_for(root: &Path, rel: &str) -> Option<String> {
     if !path.starts_with(&root) {
         return None;
     }
-    let data = fs::read(&path).ok()?;
-    if data.len() > 256 * 1024 {
+    const MAX_CONTENT_DIFF: u64 = 256 * 1024;
+    let file = open_regular_file_nofollow(&path).ok()?;
+    if file.metadata().ok()?.len() > MAX_CONTENT_DIFF {
+        return Some("(file too large for content diff)".into());
+    }
+    // Bound the read as well as the metadata check: a file can grow between
+    // stat and read, and content diffs must never allocate an unbounded buffer.
+    let mut data = Vec::new();
+    file.take(MAX_CONTENT_DIFF + 1).read_to_end(&mut data).ok()?;
+    if data.len() as u64 > MAX_CONTENT_DIFF {
         return Some("(file too large for content diff)".into());
     }
     let new_text = String::from_utf8(data).ok()?;
@@ -1381,6 +1389,32 @@ mod tests {
                 .kind(),
             io::ErrorKind::InvalidInput
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn content_diff_refuses_symlinks_and_bounds_large_files() {
+        use std::os::unix::fs::symlink;
+
+        let dir = std::env::temp_dir().join(format!(
+            "anchor-content-diff-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("target.txt"), b"inside").unwrap();
+        symlink(dir.join("target.txt"), dir.join("link.txt")).unwrap();
+        assert_eq!(content_diff_for(&dir, "link.txt"), None);
+
+        fs::write(dir.join("large.bin"), vec![b'x'; 256 * 1024 + 1]).unwrap();
+        assert_eq!(
+            content_diff_for(&dir, "large.bin").as_deref(),
+            Some("(file too large for content diff)")
+        );
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[cfg(unix)]
