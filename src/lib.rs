@@ -1494,6 +1494,12 @@ mod tests {
         symlink(dir.join("target.txt"), dir.join("link.txt")).unwrap();
         assert_eq!(content_diff_for(&dir, "link.txt"), None);
 
+        fs::create_dir_all(dir.join("real")).unwrap();
+        fs::write(dir.join("real/inside.txt"), b"inside").unwrap();
+        symlink(dir.join("real"), dir.join("linked-dir")).unwrap();
+        assert!(open_relative_file_nofollow(&dir, Path::new("linked-dir/inside.txt")).is_err());
+        assert_eq!(content_diff_for(&dir, "linked-dir/inside.txt"), None);
+
         fs::write(dir.join("large.bin"), vec![b'x'; 256 * 1024 + 1]).unwrap();
         assert_eq!(
             content_diff_for(&dir, "large.bin").as_deref(),
