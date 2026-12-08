@@ -305,6 +305,20 @@ pub fn scan<P: AsRef<Path>>(root: P, ignores: &IgnoreList) -> io::Result<Baselin
     })
 }
 
+fn relative_path_string(root: &Path, current: &Path) -> io::Result<String> {
+    current
+        .strip_prefix(root)
+        .unwrap_or(current)
+        .to_str()
+        .map(str::to_owned)
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                "file path is not valid UTF-8; refusing an ambiguous integrity baseline",
+            )
+        })
+}
+
 fn collect_files(
     root: &Path,
     current: &Path,
@@ -320,11 +334,7 @@ fn collect_files(
         return Ok(());
     }
     if meta.is_file() {
-        let rel = current
-            .strip_prefix(root)
-            .unwrap_or(current)
-            .to_string_lossy()
-            .replace('\\', "/");
+        let rel = relative_path_string(root, current)?;
         if ignores.matches(&rel) {
             return Ok(());
         }
@@ -332,11 +342,7 @@ fn collect_files(
         return Ok(());
     }
     if meta.is_dir() {
-        let rel = current
-            .strip_prefix(root)
-            .unwrap_or(current)
-            .to_string_lossy()
-            .replace('\\', "/");
+        let rel = relative_path_string(root, current)?;
         if ignores.matches(&rel) {
             return Ok(());
         }
@@ -365,11 +371,7 @@ fn hash_file_entry(root: &Path, path: &Path) -> io::Result<Entry> {
         .duration_since(SystemTime::UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    let rel = path
-        .strip_prefix(root)
-        .unwrap_or(path)
-        .to_string_lossy()
-        .replace('\\', "/");
+    let rel = relative_path_string(root, path)?;
     Ok(Entry {
         path: rel,
         size: meta.len(),
@@ -1283,6 +1285,29 @@ mod tests {
         let loaded = load_baseline(&path).unwrap();
         assert_eq!(loaded.entries, baseline.entries);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn scan_rejects_non_utf8_paths_instead_of_colliding_lossy_names() {
+        use std::os::unix::ffi::OsStrExt;
+
+        let dir = std::env::temp_dir().join(format!(
+            "anchor-non-utf8-path-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        let invalid_name = std::ffi::OsStr::from_bytes(b"bad-\\xff-name");
+        fs::write(dir.join(invalid_name), b"content").unwrap();
+
+        let error = scan(&dir, &IgnoreList::new()).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+        assert!(error.to_string().contains("not valid UTF-8"));
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[cfg(unix)]
