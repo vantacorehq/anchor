@@ -179,16 +179,16 @@ fn cmd_init(args: &[String]) {
         usage();
         process::exit(1);
     });
-    if let Err(error) = ensure_baseline_parent(&f.baseline) {
-        eprintln!("create baseline directory failed: {error}");
-        process::exit(2);
-    }
     let ignores = load_ignores(&f);
     if !f.quiet {
         eprintln!("scanning {} …", f.root.display());
     }
     match scan(&f.root, &ignores) {
         Ok(base) => {
+            if let Err(error) = ensure_baseline_parent(&f.baseline) {
+                eprintln!("create baseline directory failed: {error}");
+                process::exit(2);
+            }
             if let Err(e) = save_baseline(&base, &f.baseline) {
                 eprintln!("write failed: {}", e);
                 process::exit(2);
