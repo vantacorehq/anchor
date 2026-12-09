@@ -1,40 +1,33 @@
-<p align="center">
-  <img src="banner.svg" alt="ANCHOR — file integrity monitoring" width="100%">
-</p>
-
 # ANCHOR
 
-**A file-integrity monitor with a versioned SHA-256 baseline, parallel scanning, and live drift detection.**
+File-integrity monitoring with versioned SHA-256 baselines and drift detection.
 
-ANCHOR records a trusted filesystem state and compares later scans against it. It can produce human-readable or JSON reports, run as a polling watcher, and send change notifications to a webhook.
+ANCHOR records a trusted filesystem state and compares later scans against it. It supports human-readable and JSON reports, polling watch mode, and webhook notifications.
 
 ## Workflow
 
 ```text
-anchor init <root>       create trusted baseline
-        │
-        ▼
-anchor check <root>      scan and compare
-        │
-        ├── clean ───────► exit 0
-        ├── drift ───────► exit 1
-        └── error ───────► exit 2
-
-anchor watch <root>      repeat scan and report changes
+anchor init <root>   create trusted baseline
+       |
+anchor check <root>  compare current files
+       |
+       +-- clean  -> exit 0
+       +-- drift  -> exit 1
+       +-- error  -> exit 2
 ```
 
 ## Install
 
-```sh
+```bash
 cargo install --path .
-# or
+# or build from source
 cargo build --release
 ./target/release/anchor --help
 ```
 
 ## Commands
 
-```sh
+```bash
 anchor init /etc
 anchor check /etc --diff
 anchor status /etc
@@ -44,13 +37,13 @@ anchor watch /etc --webhook http://127.0.0.1:9000/hook
 anchor check /var/www --ignore '*.log' --ignore 'cache/'
 ```
 
-Exit codes: 0 = clean, 1 = drift detected, 2 = operational error.
+Exit codes: `0` means clean, `1` means drift detected, and `2` means an operational error.
 
-## What is measured
+## Recorded metadata
 
 For each regular file, ANCHOR records:
 
-- SHA-256 content digest (FIPS 180-4 implementation in-tree).
+- SHA-256 content digest.
 - File size and modification time.
 - Unix mode bits where available.
 
@@ -58,35 +51,35 @@ Scanning is parallel across available CPUs. Symlinks are not followed. The versi
 
 ## Ignore rules
 
-Built-in exclusions include `.git`, `.anchor`, `target`, `node_modules`, `.DS_Store`, `Cargo.lock`, and `*.anchor`. The selected baseline file is also excluded when it is inside the monitored root, including custom baseline paths. A monitored root can provide a `.anchorignore` file; see [`.anchorignore.example`](.anchorignore.example).
+Built-in exclusions include `.git`, `.anchor`, `target`, `node_modules`, `.DS_Store`, `Cargo.lock`, and `*.anchor`. The selected baseline file is also excluded when it is inside the monitored root, including custom baseline paths.
 
-Supported patterns are intentionally deterministic:
+A monitored root can provide a `.anchorignore` file; see [`.anchorignore.example`](.anchorignore.example).
 
 | Pattern | Behavior |
 |---|---|
-| `cache` | Any complete path component named cache |
+| `cache` | Any complete path component named `cache` |
 | `nested/cache` | That relative directory and its descendants |
-| `cache/` or `cache/**` | Directory named cache and descendants |
-| `*.log` | Names ending in .log |
-| `*suffix` | Names ending in suffix |
+| `cache/` or `cache/**` | Directory named `cache` and descendants |
+| `*.log` | Names ending in `.log` |
+| `*suffix` | Names ending in the given suffix |
 
-This is not a full `.gitignore` parser. Negation, character classes, and single-character wildcards are not supported.
+The matcher is intentionally deterministic; it is not a full `.gitignore` implementation. Negation, character classes, and single-character wildcards are not supported.
 
 ## Watch and notifications
 
-Watch mode never changes the trusted baseline automatically. Review detected drift, then explicitly run `anchor init` only when the new state is intended to become trusted.
+Watch mode does not update the trusted baseline automatically. Review detected drift, then run `anchor init` explicitly only when the new state is intended to become trusted.
 
-Webhook delivery currently supports plain HTTP only. HTTPS URLs are rejected rather than sent without TLS; use a trusted local relay when encrypted delivery is required.
+Webhook delivery supports plain HTTP only. HTTPS URLs are rejected; use a trusted local relay when encrypted delivery is required.
 
 ## Verification
 
-`.github/workflows/ci.yml` runs formatting, Clippy, and tests on Ubuntu, Windows, and macOS, and publishes release binaries as workflow artifacts.
-
-```sh
+```bash
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test
 ```
+
+CI checks formatting, Clippy, and tests on Ubuntu, Windows, and macOS, and publishes release binaries as workflow artifacts.
 
 ## License
 
