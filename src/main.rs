@@ -625,6 +625,7 @@ mod cli_tests {
             std::process::id()
         ));
         std::fs::create_dir_all(root.join("state")).unwrap();
+        std::fs::write(root.join("config.toml"), "trusted").unwrap();
         let flags = Flags {
             root: root.clone(),
             baseline: root.join("state/custom.baseline"),
@@ -636,9 +637,15 @@ mod cli_tests {
             extra_ignores: Vec::new(),
         };
 
+        ensure_baseline_parent(&flags.baseline).unwrap();
         let ignores = build_ignores(&flags).unwrap();
         assert!(ignores.matches("state/custom.baseline"));
         assert!(!ignores.matches("state/custom.baseline.old"));
+
+        let baseline = scan(&root, &ignores).unwrap();
+        save_baseline(&baseline, &flags.baseline).unwrap();
+        let live = scan(&root, &ignores).unwrap();
+        assert!(diff(&baseline, &live, &root, false).is_clean());
 
         std::fs::remove_dir_all(root).unwrap();
     }
