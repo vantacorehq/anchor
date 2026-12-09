@@ -58,7 +58,7 @@ Scanning is parallel across available CPUs. Symlinks are not followed. The versi
 
 ## Ignore rules
 
-Built-in exclusions include `.git`, `.anchor`, `target`, `node_modules`, `.DS_Store`, `Cargo.lock`, and `*.anchor`. A monitored root can provide a `.anchorignore` file; see [`.anchorignore.example`](.anchorignore.example).
+Built-in exclusions include `.git`, `.anchor`, `target`, `node_modules`, `.DS_Store`, `Cargo.lock`, and `*.anchor`. The selected baseline file is also excluded when it is inside the monitored root, including custom baseline paths. A monitored root can provide a `.anchorignore` file; see [`.anchorignore.example`](.anchorignore.example).
 
 Supported patterns are intentionally deterministic:
 
