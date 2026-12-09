@@ -158,6 +158,14 @@ fn build_ignores(f: &Flags) -> std::io::Result<IgnoreList> {
     Ok(ig)
 }
 
+fn ensure_baseline_parent(path: &Path) -> std::io::Result<()> {
+    let parent = path
+        .parent()
+        .filter(|directory| !directory.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    std::fs::create_dir_all(parent)
+}
+
 fn load_ignores(f: &Flags) -> IgnoreList {
     build_ignores(f).unwrap_or_else(|error| {
         eprintln!("ignore configuration failed: {error}");
@@ -171,11 +179,9 @@ fn cmd_init(args: &[String]) {
         usage();
         process::exit(1);
     });
-    if let Some(parent) = f.baseline.parent() {
-        if let Err(error) = std::fs::create_dir_all(parent) {
-            eprintln!("create baseline directory failed: {error}");
-            process::exit(2);
-        }
+    if let Err(error) = ensure_baseline_parent(&f.baseline) {
+        eprintln!("create baseline directory failed: {error}");
+        process::exit(2);
     }
     let ignores = load_ignores(&f);
     if !f.quiet {
@@ -599,6 +605,11 @@ mod cli_tests {
     #[test]
     fn parser_rejects_extra_positional_arguments() {
         assert!(parse_flags(&args(&["one", "two", "three"]), ".", "base").is_err());
+    }
+
+    #[test]
+    fn baseline_in_current_directory_has_a_valid_parent() {
+        ensure_baseline_parent(Path::new("anchor-test-baseline")).unwrap();
     }
 
     #[test]
