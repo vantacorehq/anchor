@@ -121,6 +121,37 @@ fn parse_flags(args: &[String], defaults_root: &str, defaults_base: &str) -> Res
 
 fn build_ignores(f: &Flags) -> std::io::Result<IgnoreList> {
     let mut ig = IgnoreList::try_for_root(&f.root)?;
+
+    // A custom baseline inside the monitored tree is tool state, not drift.
+    // Resolve its parent so relative CLI paths and symlinked parent paths are
+    // compared against the same canonical scan root.
+    let root = std::fs::canonicalize(&f.root)?;
+    let baseline = if f.baseline.is_absolute() {
+        f.baseline.clone()
+    } else {
+        std::env::current_dir()?.join(&f.baseline)
+    };
+    if let Some(name) = baseline.file_name() {
+        let parent = baseline.parent().unwrap_or_else(|| Path::new("."));
+        let parent = if parent.as_os_str().is_empty() {
+            Path::new(".")
+        } else {
+            parent
+        };
+        if let Ok(parent) = std::fs::canonicalize(parent) {
+            let target = parent.join(name);
+            if let Ok(relative) = target.strip_prefix(&root) {
+                let relative = relative.to_str().ok_or_else(|| {
+                    std::io::Error::new(
+                        std::io::ErrorKind::InvalidInput,
+                        "baseline path is not valid UTF-8",
+                    )
+                })?;
+                ig.add(&relative.replace('\\', "/"));
+            }
+        }
+    }
+
     for p in &f.extra_ignores {
         ig.add(p);
     }
@@ -140,18 +171,18 @@ fn cmd_init(args: &[String]) {
         usage();
         process::exit(1);
     });
+    if let Some(parent) = f.baseline.parent() {
+        if let Err(error) = std::fs::create_dir_all(parent) {
+            eprintln!("create baseline directory failed: {error}");
+            process::exit(2);
+        }
+    }
     let ignores = load_ignores(&f);
     if !f.quiet {
         eprintln!("scanning {} …", f.root.display());
     }
     match scan(&f.root, &ignores) {
         Ok(base) => {
-            if let Some(parent) = f.baseline.parent() {
-                if let Err(error) = std::fs::create_dir_all(parent) {
-                    eprintln!("create baseline directory failed: {error}");
-                    process::exit(2);
-                }
-            }
             if let Err(e) = save_baseline(&base, &f.baseline) {
                 eprintln!("write failed: {}", e);
                 process::exit(2);
@@ -568,5 +599,36 @@ mod cli_tests {
     #[test]
     fn parser_rejects_extra_positional_arguments() {
         assert!(parse_flags(&args(&["one", "two", "three"]), ".", "base").is_err());
+    }
+
+    #[test]
+    fn custom_baseline_inside_root_is_excluded_from_drift_scans() {
+        use std::time::{SystemTime, UNIX_EPOCH};
+
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!(
+            "anchor-baseline-ignore-{}-{nonce}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(root.join("state")).unwrap();
+        let flags = Flags {
+            root: root.clone(),
+            baseline: root.join("state/custom.baseline"),
+            webhook: None,
+            show_diff: false,
+            json: false,
+            quiet: true,
+            interval_ms: 1000,
+            extra_ignores: Vec::new(),
+        };
+
+        let ignores = build_ignores(&flags).unwrap();
+        assert!(ignores.matches("state/custom.baseline"));
+        assert!(!ignores.matches("state/custom.baseline.old"));
+
+        std::fs::remove_dir_all(root).unwrap();
     }
 }
