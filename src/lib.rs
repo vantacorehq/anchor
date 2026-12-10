@@ -327,7 +327,9 @@ fn collect_files(
 ) -> io::Result<()> {
     let meta = match fs::symlink_metadata(current) {
         Ok(m) => m,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        // A path observed during directory enumeration must not disappear silently.
+        // Omitting it would produce an incomplete integrity baseline that looks valid.
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Err(e),
         Err(e) => return Err(e),
     };
     if meta.file_type().is_symlink() {
@@ -1665,6 +1667,24 @@ mod tests {
         let baseline = scan(&dir, &ignores).unwrap();
         assert!(!baseline.entries.contains_key("nested/cache/secret.bin"));
         assert!(baseline.entries.contains_key("mycache/keep.bin"));
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn scan_fails_if_an_enumerated_path_disappears() {
+        let dir = std::env::temp_dir().join(format!(
+            "anchor-disappeared-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        let missing = dir.join("vanished.bin");
+        let error = collect_files(&dir, &missing, &IgnoreList::new(), &mut Vec::new())
+            .expect_err("missing path must invalidate the scan");
+        assert_eq!(error.kind(), io::ErrorKind::NotFound);
         fs::remove_dir_all(&dir).unwrap();
     }
 
