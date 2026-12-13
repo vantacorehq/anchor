@@ -2,7 +2,7 @@
 
 File-integrity monitoring with versioned SHA-256 baselines and drift detection.
 
-ANCHOR records a trusted filesystem state and compares later scans against it. It supports human-readable and JSON reports, polling watch mode, and webhook notifications.
+ANCHOR records a trusted filesystem state and compares later scans against it. It supports human-readable and JSON reports, polling watch mode, and webhook notifications. JSON change records include the optional content diff, hashes, and mode metadata.
 
 ## Workflow
 
