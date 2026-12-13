@@ -110,6 +110,10 @@ impl Report {
                 opt_json_str(c.new_hash.as_deref())
             ));
             out.push_str(&format!(
+                "      \"content_diff\": {},\n",
+                opt_json_str(c.content_diff.as_deref())
+            ));
+            out.push_str(&format!(
                 "      \"old_mode\": {},\n",
                 opt_json_u32(c.old_mode)
             ));
@@ -1422,6 +1426,24 @@ mod tests {
     #[test]
     fn json_string_escapes_all_json_control_characters() {
         assert_eq!(json_str("a\nb\r\t\"\\\0"), r#""a\nb\r\t\"\\\u0000""#);
+    }
+
+    #[test]
+    fn report_json_preserves_content_diff_and_escapes_it() {
+        let report = Report {
+            changes: vec![Change {
+                path: "src/main.rs".into(),
+                kind: ChangeKind::Modified,
+                content_diff: Some("line one\n\"quoted\"".into()),
+                old_hash: Some("old".into()),
+                new_hash: Some("new".into()),
+                old_mode: Some(0o644),
+                new_mode: Some(0o600),
+            }],
+            unchanged: 0,
+        };
+        let json = report.to_json("/workspace");
+        assert!(json.contains("\"content_diff\": \"line one\\n\\\"quoted\\\"\""));
     }
 
     #[test]
