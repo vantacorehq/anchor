@@ -69,7 +69,7 @@ The matcher is intentionally deterministic; it is not a full `.gitignore` implem
 
 Watch mode does not update the trusted baseline automatically. Review detected drift, then run `anchor init` explicitly only when the new state is intended to become trusted.
 
-Webhook delivery supports plain HTTP only. HTTPS URLs are rejected; use a trusted local relay when encrypted delivery is required.
+Webhook delivery supports plain HTTP only. HTTPS URLs are rejected; use a trusted local relay when encrypted delivery is required. File paths and root labels are sanitized before formatting so unusual filenames cannot inject additional alert lines or alter the notification's code formatting.
 
 ## Verification
 
