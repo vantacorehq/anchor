@@ -793,14 +793,35 @@ pub fn post_webhook(url: &str, json_body: &str) -> io::Result<()> {
     Ok(())
 }
 
+fn webhook_label(value: &str) -> String {
+    let mut output = String::with_capacity(value.len());
+    for character in value.chars() {
+        match character {
+            '`' => output.push('ˋ'),
+            '\\' => output.push_str("\\\\"),
+            '\n' => output.push_str("\\n"),
+            '\r' => output.push_str("\\r"),
+            '\t' => output.push_str("\\t"),
+            character if character.is_control() => {
+                output.push_str(&format!("\\u{{{:x}}}", character as u32));
+            }
+            character => output.push(character),
+        }
+    }
+    output
+}
+
 pub fn webhook_payload(report: &Report, root: &str) -> String {
-    let mut lines = vec![format!("**anchor** integrity alert on `{}`", root)];
-    for c in &report.changes {
+    let mut lines = vec![format!(
+        "**anchor** integrity alert on `{}`",
+        webhook_label(root)
+    )];
+    for change in &report.changes {
         lines.push(format!(
-            "`{}` **{}** {}",
-            c.kind.marker(),
-            c.kind.as_str(),
-            c.path
+            "`{}` **{}** `{}`",
+            change.kind.marker(),
+            change.kind.as_str(),
+            webhook_label(&change.path)
         ));
     }
     let content = lines.join("\n");
@@ -1444,6 +1465,28 @@ mod tests {
         };
         let json = report.to_json("/workspace");
         assert!(json.contains("\"content_diff\": \"line one\\n\\\"quoted\\\"\""));
+    }
+
+    #[test]
+    fn webhook_payload_keeps_untrusted_paths_on_one_line_and_out_of_markdown() {
+        let report = Report {
+            changes: vec![Change {
+                path: "reports/`spoof`\\n**forged alert**".into(),
+                kind: ChangeKind::Added,
+                content_diff: None,
+                old_hash: None,
+                new_hash: Some("new".into()),
+                old_mode: None,
+                new_mode: Some(0o600),
+            }],
+            unchanged: 0,
+        };
+
+        let payload = webhook_payload(&report, "workspace\\n**forged root**");
+        assert!(payload.contains("workspace\\\\n**forged root**"));
+        assert!(payload.contains("reports/ˋspoofˋ\\\\n**forged alert**"));
+        assert!(!payload.contains("reports/`spoof`"));
+        assert!(!payload.contains("\\n**forged alert**\\n"));
     }
 
     #[test]
