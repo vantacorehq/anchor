@@ -1487,7 +1487,7 @@ mod tests {
         assert!(payload.contains("reports/ˋspoofˋ\\\\n**forged alert**"));
         assert!(!payload.contains("reports/`spoof`"));
         assert!(!payload.contains("\\n**forged alert**\\n"));
-        assert!(!payload.contains('\\n'));
+        assert!(!payload.contains('\n'));
     }
 
     #[test]
