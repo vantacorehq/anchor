@@ -1471,7 +1471,7 @@ mod tests {
     fn webhook_payload_keeps_untrusted_paths_on_one_line_and_out_of_markdown() {
         let report = Report {
             changes: vec![Change {
-                path: "reports/`spoof`\\n**forged alert**".into(),
+                path: "reports/`spoof`\n**forged alert**".into(),
                 kind: ChangeKind::Added,
                 content_diff: None,
                 old_hash: None,
@@ -1482,7 +1482,7 @@ mod tests {
             unchanged: 0,
         };
 
-        let payload = webhook_payload(&report, "workspace\\n**forged root**");
+        let payload = webhook_payload(&report, "workspace\n**forged root**");
         assert!(payload.contains("workspace\\\\n**forged root**"));
         assert!(payload.contains("reports/ˋspoofˋ\\\\n**forged alert**"));
         assert!(!payload.contains("reports/`spoof`"));
