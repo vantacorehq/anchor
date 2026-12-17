@@ -1095,6 +1095,10 @@ fn open_regular_file_nofollow(path: &Path) -> io::Result<File> {
 }
 
 fn hash_open_file(mut file: File) -> io::Result<[u8; 32]> {
+    // A baseline must not bless a mixed image assembled while another
+    // process is rewriting the file. Compare the open handle before and
+    // after the read; never reopen by path for this check.
+    let before = file.metadata()?;
     let mut hasher = Sha256::new();
     let mut buf = [0u8; 8192];
     loop {
@@ -1104,7 +1108,20 @@ fn hash_open_file(mut file: File) -> io::Result<[u8; 32]> {
         }
         hasher.update(&buf[..n]);
     }
+    let after = file.metadata()?;
+    if !same_file_state(&before, &after) {
+        return Err(io::Error::new(
+            io::ErrorKind::WouldBlock,
+            "file changed while it was being hashed; retry the scan",
+        ));
+    }
     Ok(hasher.finalize())
+}
+
+fn same_file_state(before: &fs::Metadata, after: &fs::Metadata) -> bool {
+    before.len() == after.len()
+        && before.modified().ok() == after.modified().ok()
+        && file_mode(before) == file_mode(after)
 }
 
 fn now_secs() -> u64 {
