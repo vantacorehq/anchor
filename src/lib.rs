@@ -369,8 +369,7 @@ fn hash_file_entry(root: &Path, path: &Path) -> io::Result<Entry> {
     // path replacement cannot pair one file's size/mode with another's hash.
     let relative = path.strip_prefix(root).unwrap_or(path);
     let file = open_relative_file_nofollow(root, relative)?;
-    let meta = file.metadata()?;
-    let hash = hash_open_file(file)?;
+    let (hash, meta) = hash_open_file(file)?;
     let mtime_secs = meta
         .modified()
         .unwrap_or(SystemTime::UNIX_EPOCH)
@@ -389,8 +388,7 @@ fn hash_file_entry(root: &Path, path: &Path) -> io::Result<Entry> {
 
 pub fn hash_path(path: &Path) -> io::Result<Entry> {
     let file = open_regular_file_nofollow(path)?;
-    let meta = file.metadata()?;
-    let hash = hash_open_file(file)?;
+    let (hash, meta) = hash_open_file(file)?;
     let mtime_secs = meta
         .modified()
         .unwrap_or(SystemTime::UNIX_EPOCH)
@@ -1094,7 +1092,7 @@ fn open_regular_file_nofollow(path: &Path) -> io::Result<File> {
     Ok(file)
 }
 
-fn hash_open_file(mut file: File) -> io::Result<[u8; 32]> {
+fn hash_open_file(mut file: File) -> io::Result<([u8; 32], fs::Metadata)> {
     // A baseline must not bless a mixed image assembled while another
     // process is rewriting the file. Compare the open handle before and
     // after the read; never reopen by path for this check.
@@ -1115,7 +1113,7 @@ fn hash_open_file(mut file: File) -> io::Result<[u8; 32]> {
             "file changed while it was being hashed; retry the scan",
         ));
     }
-    Ok(hasher.finalize())
+    Ok((hasher.finalize(), after))
 }
 
 fn same_file_state(before: &fs::Metadata, after: &fs::Metadata) -> bool {
