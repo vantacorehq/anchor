@@ -1677,6 +1677,26 @@ mod tests {
     }
 
     #[test]
+    fn file_state_check_detects_mutation_between_hash_metadata_reads() {
+        let path = std::env::temp_dir().join(format!(
+            "anchor-hash-stability-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::write(&path, b"before").unwrap();
+        let before = fs::metadata(&path).unwrap();
+        assert!(same_file_state(&before, &fs::metadata(&path).unwrap()));
+
+        fs::write(&path, b"rewritten with a different length").unwrap();
+        let after = fs::metadata(&path).unwrap();
+        assert!(!same_file_state(&before, &after));
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn sha256_empty() {
         let mut h = Sha256::new();
         h.update(b"");
