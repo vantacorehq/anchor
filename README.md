@@ -1,5 +1,9 @@
 # ANCHOR
 
+
+<p align="center">
+  <img src="docs/architecture.svg" alt="Filesystem integrity workflow" width="100%">
+</p>
 File-integrity monitoring with versioned SHA-256 baselines and drift detection.
 
 ANCHOR records a trusted filesystem state and compares later scans against it. It supports human-readable and JSON reports, polling watch mode, and webhook notifications. JSON change records include the optional content diff, hashes, and mode metadata.
