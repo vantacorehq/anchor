@@ -609,7 +609,7 @@ mod cli_tests {
 
     #[test]
     fn baseline_in_current_directory_has_a_valid_parent() {
-        ensure_baseline_parent(Path::new("anchor-test-baseline")).unwrap();
+        assert!(ensure_baseline_parent(Path::new("anchor-test-baseline")).is_ok());
     }
 
     #[test]
