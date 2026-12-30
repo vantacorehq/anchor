@@ -37,7 +37,10 @@ fn main() -> std::io::Result<()> {
     }
 
     for index in 0..10 {
-        fs::write(root.join(format!("file-{index:05}.dat")), format!("changed {index}\n"))?;
+        fs::write(
+            root.join(format!("file-{index:05}.dat")),
+            format!("changed {index}\n"),
+        )?;
     }
     let live = scan(&root, &ignores)?;
     let mut diff_samples = Vec::with_capacity(ROUNDS);
