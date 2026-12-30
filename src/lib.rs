@@ -1581,8 +1581,8 @@ mod tests {
                 .unwrap();
         });
 
-        post_webhook(&format!("http://{address}/hook"), "{}").unwrap();
-        server.join().unwrap();
+        assert!(post_webhook(&format!("http://{address}/hook"), "{}").is_ok());
+        assert!(server.join().is_ok());
     }
 
     #[test]
