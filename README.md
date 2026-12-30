@@ -80,10 +80,11 @@ Webhook delivery supports plain HTTP only. HTTPS URLs are rejected; use a truste
 ```bash
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
-cargo test
+cargo test --all-targets
+cargo bench --bench scan
 ```
 
-CI checks formatting, Clippy, and tests on Ubuntu, Windows, and macOS, and publishes release binaries as workflow artifacts.
+CI checks formatting, Clippy, tests, and optimized tests on Ubuntu, Windows, and macOS. The Ubuntu job also runs a 1,000-file parallel scan/diff benchmark over 31 rounds and archives p50/p99 measurements. The benchmark uses deterministic local fixtures, not a production filesystem or network workload.
 
 ## License
 
