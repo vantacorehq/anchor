@@ -1555,7 +1555,7 @@ mod tests {
             request
         });
 
-        post_webhook(&format!("http://{address}/hook"), "{}").unwrap();
+        assert!(post_webhook(&format!("http://{address}/hook"), "{}").is_ok());
         let request = server.join().unwrap();
         assert!(request.contains(&format!("Host: {address}\r\n")));
     }
