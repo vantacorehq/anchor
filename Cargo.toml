@@ -15,3 +15,7 @@ categories = ["command-line-utilities", "filesystem", "authentication"]
 [[bin]]
 name = "anchor"
 path = "src/main.rs"
+
+[[bench]]
+name = "scan"
+harness = false
