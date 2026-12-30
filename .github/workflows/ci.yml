@@ -32,3 +32,13 @@ jobs:
         run: cargo test --release --all-targets
       - name: Test documentation examples
         run: cargo test --doc
+      - name: Run parallel integrity scan benchmark
+        if: matrix.os == 'ubuntu-latest'
+        run: cargo bench --bench scan | tee anchor-benchmark.txt
+      - name: Upload integrity scan benchmark measurements
+        if: matrix.os == 'ubuntu-latest'
+        uses: actions/upload-artifact@v4
+        with:
+          name: anchor-benchmarks
+          path: anchor-benchmark.txt
+          retention-days: 30
