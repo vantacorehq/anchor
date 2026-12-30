@@ -84,7 +84,7 @@ cargo test --all-targets
 cargo bench --bench scan
 ```
 
-CI checks formatting, Clippy, tests, and optimized tests on Ubuntu, Windows, and macOS. The Ubuntu job also runs a 1,000-file parallel scan/diff benchmark over 31 rounds and archives p50/p99 measurements. The benchmark uses deterministic local fixtures, not a production filesystem or network workload.
+CI checks formatting, Clippy, tests, and optimized tests on Ubuntu, Windows, and macOS. The Ubuntu job also runs a 1,000-file parallel scan/diff benchmark over 31 rounds and archives p50/p99 measurements. The benchmark uses deterministic local fixtures, not a production filesystem or network workload. The p99 is the maximum of 31 rounds and should be treated as a local tail estimate, not a production SLO percentile.
 
 ## License
 
