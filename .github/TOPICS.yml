@@ -1,0 +1,7 @@
+# Mirror these values into the GitHub repository Topics setting.
+topics:
+  - filesystem-integrity
+  - sha256
+  - integrity-monitoring
+  - security
+  - rust
